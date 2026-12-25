@@ -18,10 +18,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
         if (!secret || secret.length < 32) {
           throw new Error('Set a random JWT_SECRET of at least 32 characters');
         }
-        return {
-          secret,
-          signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN', '15m') },
-        };
+        return { secret, signOptions: { expiresIn: '15m' } };
       },
     }),
   ],
