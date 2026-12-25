@@ -1,40 +1,42 @@
-const metrics = [
-  { label: "Total Employees", value: "—", note: "Connect employee records" },
-  { label: "Present Today", value: "—", note: "Attendance module pending" },
-  { label: "On Leave", value: "—", note: "Leave module pending" },
-  { label: "Open Positions", value: "—", note: "Recruitment module pending" }
-];
+import Link from "next/link";
 
+const stats = [
+  { label: "Total employees", value: "—", detail: "Connect employee records" },
+  { label: "Present today", value: "—", detail: "Attendance API pending" },
+  { label: "Leave requests", value: "—", detail: "Approval queue pending" },
+  { label: "Payroll this month", value: "—", detail: "Payroll API pending" },
+];
 const modules = [
-  ["Employees", "Employee profiles, documents and job details", "01"],
-  ["Attendance", "Office and field check-in / check-out", "02"],
-  ["Leave", "Leave requests, balances and approvals", "03"],
-  ["Payroll", "Salary structures, payroll and payslips", "04"],
-  ["Recruitment", "Vacancies, applicants and interviews", "05"],
-  ["Reports", "Workforce and HR reports", "06"]
+  { title: "Employees", detail: "Profiles, departments and employment records", href: "#employees", code: "01", state: "Coming next" },
+  { title: "Attendance", detail: "Office and field attendance management", href: "#attendance", code: "02", state: "API foundation" },
+  { title: "Leave", detail: "Applications, approvals and holidays", href: "#leave", code: "03", state: "API foundation" },
+  { title: "Payroll", detail: "Salary structures, monthly runs and payslips", href: "/payroll", code: "04", state: "Open module" },
+  { title: "Recruitment", detail: "Vacancies, applicants and interviews", href: "#recruitment", code: "05", state: "Coming next" },
+  { title: "Reports", detail: "Workforce and operational reports", href: "#reports", code: "06", state: "Coming next" },
 ];
-
 export default function Home() {
-  return (
-    <main className="shell">
-      <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">HR</div><div><strong>HR HUB</strong><span>SERVICES</span></div></div>
-        <div className="side-label">WORKSPACE</div>
-        <a className="nav active" href="#overview">▦ <span>Overview</span></a>
-        <a className="nav" href="#modules">♙ <span>HR Modules</span></a>
-        <a className="nav" href="#setup">⚙ <span>System Setup</span></a>
-        <div className="sidebar-bottom"><span className="status-dot"/> Development workspace <small>Phase 1 · Starter build</small></div>
-      </aside>
-
-      <section className="content">
-        <header className="topbar"><div><span className="eyebrow">HUMAN RESOURCES HUB SERVICES</span><h1>HRMS Dashboard</h1></div><div className="admin-chip"><span className="avatar">A</span><span><b>Administrator</b><small>Preview workspace</small></span></div></header>
-        <section className="welcome" id="overview"><div><span className="eyebrow light">COMPANY WORKSPACE</span><h2>Welcome to HR Hub</h2><p>Your workforce management system starts here. Set up your organization and build each HR module step by step.</p></div><div className="welcome-icon">✦</div></section>
-        <div className="section-heading"><div><h2>Workforce overview</h2><p>Live figures will appear after database integration.</p></div><span className="preview-tag">DEVELOPMENT PREVIEW</span></div>
-        <div className="metrics">{metrics.map((m) => <article className="metric" key={m.label}><span>{m.label}</span><strong>{m.value}</strong><small>{m.note}</small></article>)}</div>
-        <div className="section-heading modules-heading" id="modules"><div><h2>HR modules</h2><p>Planned areas of the HR Hub system.</p></div></div>
-        <div className="module-grid">{modules.map(([name, desc, number]) => <article className="module" key={name}><div className="module-number">{number}</div><h3>{name}</h3><p>{desc}</p><span className="module-state">Planned module <b>↗</b></span></article>)}</div>
-        <footer id="setup">HR Hub Services · Internal HRMS · Initial development build</footer>
-      </section>
-    </main>
-  );
+ return <main className="app-shell">
+  <aside className="sidebar">
+   <Link href="/" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link>
+   <p className="side-caption">WORKSPACE</p>
+   <Link className="side-link selected" href="/">▦ <span>Overview</span></Link>
+   <Link className="side-link" href="#employees">♙ <span>Employees</span></Link>
+   <Link className="side-link" href="#attendance">◷ <span>Attendance</span></Link>
+   <Link className="side-link" href="#leave">▤ <span>Leave</span></Link>
+   <Link className="side-link" href="/payroll">₹ <span>Payroll</span></Link>
+   <p className="side-caption side-caption-spaced">MANAGEMENT</p>
+   <Link className="side-link" href="#recruitment">＋ <span>Recruitment</span></Link>
+   <Link className="side-link" href="#reports">▥ <span>Reports</span></Link>
+   <div className="sidebar-footer"><span className="online-dot" /> Internal workspace<small>Development preview</small></div>
+  </aside>
+  <section className="main-area">
+   <header className="top-header"><div><span className="overline">HUMAN RESOURCES HUB SERVICES</span><h1>Overview</h1></div><div className="profile-chip"><span className="profile-avatar">A</span><span><b>Administrator</b><small>Workspace preview</small></span></div></header>
+   <section className="hero-panel"><div><span className="hero-label">YOUR COMPANY WORKSPACE</span><h2>People first. Work smarter.</h2><p>Manage your workforce, attendance, leave and payroll from one secure HR workspace.</p><Link href="/payroll" className="hero-action">Explore payroll <span>→</span></Link></div><div className="hero-art" aria-hidden="true"><span>HR</span><i>✦</i></div></section>
+   <div className="section-title"><div><h2>Workforce snapshot</h2><p>Live figures appear after secure API integration.</p></div><span className="preview-pill">PREVIEW DATA</span></div>
+   <section className="stat-grid">{stats.map(item => <article className="stat-card" key={item.label}><span>{item.label}</span><strong>{item.value}</strong><small>{item.detail}</small></article>)}</section>
+   <div className="section-title module-title"><div><h2>HR modules</h2><p>Open a module or continue development.</p></div></div>
+   <section className="module-grid">{modules.map(item => <article className="module-card" key={item.code}><span className="module-code">{item.code}</span><h3>{item.title}</h3><p>{item.detail}</p><div className="module-bottom"><span>{item.state}</span><Link href={item.href} aria-label={"Open " + item.title}>↗</Link></div></article>)}</section>
+   <footer className="page-footer">HR Hub Services · Internal HRMS · Frontend Phase 1</footer>
+  </section>
+ </main>;
 }
