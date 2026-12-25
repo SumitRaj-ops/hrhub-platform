@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { AuthProvider } from "../context/auth-context";
+import { AuthGate } from "./auth-gate";
 
 export function AppProviders({children}:{children:ReactNode}){
- return <AuthProvider>{children}</AuthProvider>;
+ return <AuthProvider><AuthGate>{children}</AuthGate></AuthProvider>;
 }
