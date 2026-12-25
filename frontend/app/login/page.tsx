@@ -14,7 +14,7 @@ export default function LoginPage() {
   const router=useRouter();
   async function handleSubmit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setMessage("");setBusy(true);
-    try{await login(email,password);router.push("/employees");}
+    try{await login(email,password);router.push("/dashboard");}
     catch(error){setMessage(error instanceof Error?error.message:"Unable to sign in. Check API URL and server.");}
     finally{setBusy(false);}
   }
