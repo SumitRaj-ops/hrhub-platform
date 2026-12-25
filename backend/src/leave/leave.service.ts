@@ -1,0 +1,146 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { LeaveStatus, Prisma } from '@prisma/client';
+import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { PrismaService } from '../prisma/prisma.service';
+import { ApplyLeaveDto } from './dto/apply-leave.dto';
+import { DecideLeaveDto } from './dto/decide-leave.dto';
+import { CreateHolidayDto } from './dto/create-holiday.dto';
+
+@Injectable()
+export class LeaveService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private dateOnly(value: string): Date {
+    return new Date(value.slice(0, 10) + 'T00:00:00.000Z');
+  }
+
+  private async employeeFor(userId: string) {
+    const employee = await this.prisma.employee.findUnique({
+      where: { userId },
+      select: { id: true, employeeCode: true, managerId: true },
+    });
+    if (!employee) throw new NotFoundException('Employee profile is not linked to this account');
+    return employee;
+  }
+
+  async apply(dto: ApplyLeaveDto, actor: AuthenticatedUser) {
+    const employee = await this.employeeFor(actor.userId);
+    const startDate = this.dateOnly(dto.startDate);
+    const endDate = this.dateOnly(dto.endDate);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
+      throw new BadRequestException('End date must be on or after start date');
+    }
+    const today = this.dateOnly(new Date().toISOString());
+    if (startDate < today) throw new BadRequestException('Leave cannot start in the past');
+    const totalDays = Math.floor((endDate.getTime() - startDate.getTime()) / 86400000) + 1;
+    if (totalDays > 90) throw new BadRequestException('A single leave request cannot exceed 90 calendar days');
+
+    const overlapping = await this.prisma.leaveRequest.findFirst({
+      where: {
+        employeeId: employee.id,
+        status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] },
+        startDate: { lte: endDate },
+        endDate: { gte: startDate },
+      },
+      select: { id: true },
+    });
+    if (overlapping) throw new ConflictException('You already have a pending or approved leave during these dates');
+
+    return this.prisma.$transaction(async (tx) => {
+      const request = await tx.leaveRequest.create({
+        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, reason: dto.reason },
+      });
+      await tx.auditLog.create({
+        data: { actorUserId: actor.userId, action: 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays } },
+      });
+      return request;
+    });
+  }
+
+  async myRequests(actor: AuthenticatedUser) {
+    const employee = await this.employeeFor(actor.userId);
+    return this.prisma.leaveRequest.findMany({
+      where: { employeeId: employee.id },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async cancel(id: string, actor: AuthenticatedUser) {
+    const employee = await this.employeeFor(actor.userId);
+    const request = await this.prisma.leaveRequest.findUnique({ where: { id } });
+    if (!request || request.employeeId !== employee.id) throw new NotFoundException('Leave request not found');
+    if (request.status !== LeaveStatus.PENDING) throw new ConflictException('Only pending leave requests can be cancelled');
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.leaveRequest.update({ where: { id }, data: { status: LeaveStatus.CANCELLED } });
+      await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'LEAVE_CANCELLED', entityType: 'LeaveRequest', entityId: id } });
+      return updated;
+    });
+  }
+
+  async pending(actor: AuthenticatedUser) {
+    const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive'].includes(role));
+    if (isHr) {
+      return this.prisma.leaveRequest.findMany({
+        where: { status: LeaveStatus.PENDING },
+        include: { employee: { select: { id: true, employeeCode: true, firstName: true, lastName: true, department: { select: { name: true } } } } },
+        orderBy: { createdAt: 'asc' },
+      });
+    }
+    if (!actor.roles.includes('Department Manager') && !actor.roles.includes('Field Supervisor')) {
+      throw new ForbiddenException('You are not allowed to review leave requests');
+    }
+    const manager = await this.employeeFor(actor.userId);
+    return this.prisma.leaveRequest.findMany({
+      where: { status: LeaveStatus.PENDING, employee: { managerId: manager.id } },
+      include: { employee: { select: { id: true, employeeCode: true, firstName: true, lastName: true, department: { select: { name: true } } } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async decide(id: string, dto: DecideLeaveDto, actor: AuthenticatedUser) {
+    const request = await this.prisma.leaveRequest.findUnique({ where: { id } });
+    if (!request) throw new NotFoundException('Leave request not found');
+    if (request.status !== LeaveStatus.PENDING) throw new ConflictException('This leave request has already been decided');
+    const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive'].includes(role));
+    const approver = await this.employeeFor(actor.userId);
+    if (!isHr && (!actor.roles.some((role) => ['Department Manager', 'Field Supervisor'].includes(role)) || request.employeeId === approver.id || request.employeeId !== (await this.prisma.employee.findFirst({ where: { id: request.employeeId, managerId: approver.id }, select: { id: true } }))?.id)) {
+      throw new ForbiddenException('You can only review leave requests from your direct reports');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.leaveRequest.update({
+        where: { id },
+        data: { status: dto.decision, approverId: approver.id, decisionNote: dto.note, decidedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: { actorUserId: actor.userId, action: dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'LeaveRequest', entityId: id, metadata: { note: dto.note } },
+      });
+      return updated;
+    });
+  }
+
+  listHolidays(from?: string, to?: string) {
+    const where: Prisma.HolidayWhereInput = {};
+    if (from || to) {
+      where.holidayDate = {
+        ...(from ? { gte: this.dateOnly(from) } : {}),
+        ...(to ? { lte: this.dateOnly(to) } : {}),
+      };
+    }
+    return this.prisma.holiday.findMany({ where, orderBy: { holidayDate: 'asc' } });
+  }
+
+  async createHoliday(dto: CreateHolidayDto, actor: AuthenticatedUser) {
+    try {
+      const holiday = await this.prisma.holiday.create({
+        data: { name: dto.name, holidayDate: this.dateOnly(dto.holidayDate), isOptional: dto.isOptional, description: dto.description },
+      });
+      await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'HOLIDAY_CREATED', entityType: 'Holiday', entityId: holiday.id } });
+      return holiday;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('This holiday already exists for that date');
+      }
+      throw error;
+    }
+  }
+}
