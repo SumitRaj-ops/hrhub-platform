@@ -6,10 +6,13 @@ NestJS 10 + TypeScript service for the internal HR Hub Services HRMS.
 
 1. Install Node.js 20 or newer.
 2. From this directory run `npm install`.
-3. Copy `.env.example` to `.env` and set a real PostgreSQL `DATABASE_URL`.
-4. Run `npm run db:generate` after PostgreSQL/Prisma setup.
+3. Copy `.env.example` to `.env`; configure PostgreSQL and generate a private random `JWT_SECRET` of at least 32 characters.
+4. Run `npm run db:generate`, then `npm run db:migrate`.
 5. Run `npm run start:dev`.
 
-The API prefix is `/api/v1`. Health check: `GET /api/v1/health`.
+API routes:
+- `GET /api/v1/health` — service health
+- `POST /api/v1/auth/login` — login for an existing ACTIVE user
+- `GET /api/v1/auth/me` — current user (Bearer access token required)
 
-Authentication, business modules and live database integration are not yet enabled. Do not use this starter as a production service.
+There is deliberately no public signup endpoint. Users and role assignments must be provisioned by a trusted administrator process. Access tokens expire after 15 minutes. Production deployment still requires HTTPS, rate limiting, refresh/session strategy, security review and tested backups.
