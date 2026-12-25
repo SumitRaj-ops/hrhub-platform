@@ -26,6 +26,21 @@ enum AttendanceSource {
   FIELD
 }
 
+enum LeaveType {
+  CASUAL
+  SICK
+  EARNED
+  UNPAID
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum UserStatus {
   ACTIVE
   INVITED
@@ -139,6 +154,8 @@ model Employee {
   manager         Employee?        @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull)
   directReports   Employee[]       @relation("EmployeeManager")
   attendanceRecords Attendance[]
+  leaveRequests LeaveRequest[] @relation("LeaveApplicant")
+  leaveDecisions LeaveRequest[] @relation("LeaveApprover")
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -196,6 +213,41 @@ model AttendanceBreak {
   attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
 
   @@index([attendanceId, startedAt])
+}
+
+model Holiday {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  holidayDate DateTime @db.Date
+  isOptional  Boolean  @default(false)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([holidayDate, name])
+  @@index([holidayDate])
+}
+
+model LeaveRequest {
+  id           String      @id @default(uuid()) @db.Uuid
+  employeeId   String      @db.Uuid
+  leaveType    LeaveType
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  totalDays    Float
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  approverId   String?     @db.Uuid
+  decisionNote String?
+  decidedAt    DateTime?
+  employee     Employee    @relation("LeaveApplicant", fields: [employeeId], references: [id], onDelete: Restrict)
+  approver     Employee?   @relation("LeaveApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([employeeId, startDate, endDate])
+  @@index([status, startDate])
+  @@index([approverId])
 }
 
 model AuditLog {
