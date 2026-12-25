@@ -8,6 +8,7 @@ const stats = [
 ];
 const modules = [
   { title: "Employees", detail: "Profiles, departments and employment records", href: "/employees", code: "01", state: "Open module" },
+  { title: "Organization", detail: "Branches, departments and designations", href: "/organization", code: "07", state: "Open module" },
   { title: "Attendance", detail: "Office and field attendance management", href: "#attendance", code: "02", state: "API foundation" },
   { title: "Leave", detail: "Applications, approvals and holidays", href: "#leave", code: "03", state: "API foundation" },
   { title: "Payroll", detail: "Salary structures, monthly runs and payslips", href: "/payroll", code: "04", state: "Open module" },
