@@ -10,7 +10,6 @@ jobs:
   baseline:
     name: Baseline existing Neon schema
     runs-on: ubuntu-latest
-    if: ${{ secrets.DATABASE_URL != '' }}
     defaults:
       run:
         working-directory: backend
@@ -25,6 +24,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      - name: Check database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "Add DATABASE_URL in repository Actions secrets first."; exit 1; fi
       - name: Install backend dependencies
         run: npm ci
       - name: Generate Prisma Client
