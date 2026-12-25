@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsDateString, IsIn, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 export class ListAttendanceDto {
   @IsOptional() @IsDateString()
@@ -8,7 +8,7 @@ export class ListAttendanceDto {
   @IsOptional() @IsUUID()
   employeeId?: string;
 
-  @IsOptional() @IsEnum(['OFFICE', 'FIELD'])
+  @IsOptional() @IsIn(['OFFICE', 'FIELD'])
   source?: 'OFFICE' | 'FIELD';
 
   @IsOptional() @Type(() => Number) @Min(1)
