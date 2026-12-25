@@ -6,13 +6,21 @@ NestJS 10 + TypeScript service for the internal HR Hub Services HRMS.
 
 1. Install Node.js 20 or newer.
 2. From this directory run `npm install`.
-3. Copy `.env.example` to `.env`; configure PostgreSQL and generate a private random `JWT_SECRET` of at least 32 characters.
+3. Copy `.env.example` to `.env`; configure PostgreSQL, a random `JWT_SECRET` of at least 32 characters, and one-time initial admin credentials.
 4. Run `npm run db:generate`, then `npm run db:migrate`.
-5. Run `npm run start:dev`.
+5. Create the first Super Admin once: `npm run admin:create`. The script refuses to overwrite an existing account and stores only a bcrypt password hash.
+6. Run `npm run start:dev`.
 
-API routes:
+Remove the `ADMIN_EMAIL` and `ADMIN_PASSWORD` values from your local environment after the first admin is created. Never commit your real `.env` file or share credentials.
+
+## API routes
+
 - `GET /api/v1/health` — service health
 - `POST /api/v1/auth/login` — login for an existing ACTIVE user
 - `GET /api/v1/auth/me` — current user (Bearer access token required)
 
-There is deliberately no public signup endpoint. Users and role assignments must be provisioned by a trusted administrator process. Access tokens expire after 15 minutes. Production deployment still requires HTTPS, rate limiting, refresh/session strategy, security review and tested backups.
+There is deliberately no public signup endpoint. Access tokens expire after 15 minutes and contain the user's role names. Role guard/decorator building blocks are included for protected HR routes.
+
+## Production readiness
+
+This is an implementation foundation, not a production-ready deployment. Before real employee data is used, add login rate limiting, secure browser session/HttpOnly cookie and CSRF handling, refresh/revocation strategy, password reset and MFA policy, security testing, HTTPS, monitoring, tested backups and privacy/access review.
