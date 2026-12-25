@@ -7,7 +7,7 @@ const stats = [
   { label: "Payroll this month", value: "—", detail: "Payroll API pending" },
 ];
 const modules = [
-  { title: "Employees", detail: "Profiles, departments and employment records", href: "#employees", code: "01", state: "Coming next" },
+  { title: "Employees", detail: "Profiles, departments and employment records", href: "/employees", code: "01", state: "Open module" },
   { title: "Attendance", detail: "Office and field attendance management", href: "#attendance", code: "02", state: "API foundation" },
   { title: "Leave", detail: "Applications, approvals and holidays", href: "#leave", code: "03", state: "API foundation" },
   { title: "Payroll", detail: "Salary structures, monthly runs and payslips", href: "/payroll", code: "04", state: "Open module" },
@@ -20,7 +20,7 @@ export default function Home() {
    <Link href="/" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link>
    <p className="side-caption">WORKSPACE</p>
    <Link className="side-link selected" href="/">▦ <span>Overview</span></Link>
-   <Link className="side-link" href="#employees">♙ <span>Employees</span></Link>
+   <Link className="side-link" href="/employees">♙ <span>Employees</span></Link>
    <Link className="side-link" href="#attendance">◷ <span>Attendance</span></Link>
    <Link className="side-link" href="#leave">▤ <span>Leave</span></Link>
    <Link className="side-link" href="/payroll">₹ <span>Payroll</span></Link>
