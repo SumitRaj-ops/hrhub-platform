@@ -29,7 +29,7 @@ async function main() {
       email,
       passwordHash,
       status: 'ACTIVE',
-      userRoles: { create: { roleId: role.id } },
+      userRoles: { create: { role: { connect: { id: role.id } } } },
     },
     select: { id: true, email: true, status: true },
   });
