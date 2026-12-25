@@ -1,0 +1,152 @@
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { EmploymentStatus, PayrollStatus, Prisma } from '@prisma/client';
+import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreatePayrollRunDto } from './dto/create-payroll-run.dto';
+import { SetSalaryDto } from './dto/set-salary.dto';
+
+@Injectable()
+export class PayrollService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async setSalary(dto: SetSalaryDto, actor: AuthenticatedUser) {
+    const employee = await this.prisma.employee.findUnique({ where: { id: dto.employeeId }, select: { id: true } });
+    if (!employee) throw new NotFoundException('Employee not found');
+    const data = {
+      basicSalary: new Prisma.Decimal(dto.basicSalary),
+      hra: new Prisma.Decimal(dto.hra ?? 0),
+      otherEarnings: new Prisma.Decimal(dto.otherEarnings ?? 0),
+      pfDeduction: new Prisma.Decimal(dto.pfDeduction ?? 0),
+      esiDeduction: new Prisma.Decimal(dto.esiDeduction ?? 0),
+      otherDeductions: new Prisma.Decimal(dto.otherDeductions ?? 0),
+      effectiveFrom: new Date(dto.effectiveFrom.slice(0, 10) + 'T00:00:00.000Z'),
+      isActive: true,
+    };
+    const salary = await this.prisma.salaryStructure.upsert({
+      where: { employeeId: dto.employeeId },
+      create: { employeeId: dto.employeeId, ...data },
+      update: data,
+    });
+    await this.prisma.auditLog.create({
+      data: { actorUserId: actor.userId, action: 'SALARY_STRUCTURE_SET', entityType: 'SalaryStructure', entityId: salary.id, metadata: { employeeId: dto.employeeId } },
+    });
+    return salary;
+  }
+
+  async getSalary(employeeId: string) {
+    const salary = await this.prisma.salaryStructure.findUnique({
+      where: { employeeId },
+      select: { id: true, employeeId: true, basicSalary: true, hra: true, otherEarnings: true, pfDeduction: true, esiDeduction: true, otherDeductions: true, effectiveFrom: true, isActive: true, updatedAt: true },
+    });
+    if (!salary) throw new NotFoundException('Salary structure not found');
+    return salary;
+  }
+
+  async createRun(dto: CreatePayrollRunDto, actor: AuthenticatedUser) {
+    const existing = await this.prisma.payrollRun.findUnique({ where: { month_year: { month: dto.month, year: dto.year } } });
+    if (existing) throw new ConflictException('Payroll run already exists for this month');
+    const periodEnd = new Date(Date.UTC(dto.year, dto.month, 0));
+    const employees = await this.prisma.employee.findMany({
+      where: { employmentStatus: EmploymentStatus.ACTIVE, salaryStructure: { is: { isActive: true, effectiveFrom: { lte: periodEnd } } } },
+      include: { salaryStructure: true },
+    });
+    if (!employees.length) throw new ConflictException('No active employees have an effective salary structure for this period');
+
+    const rows = employees.map((employee) => {
+      const salary = employee.salaryStructure!;
+      const basic = Number(salary.basicSalary);
+      const hra = Number(salary.hra);
+      const otherEarnings = Number(salary.otherEarnings);
+      const pf = Number(salary.pfDeduction);
+      const esi = Number(salary.esiDeduction);
+      const otherDeductions = Number(salary.otherDeductions);
+      const gross = basic + hra + otherEarnings;
+      const deductions = pf + esi + otherDeductions;
+      const net = gross - deductions;
+      if (net < 0) throw new ConflictException(`Deductions exceed gross salary for employee ${employee.employeeCode}`);
+      return { employeeId: employee.id, basic, hra, otherEarnings, gross, pf, esi, otherDeductions, deductions, net };
+    });
+    const round = (value: number) => new Prisma.Decimal(value.toFixed(2));
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const run = await tx.payrollRun.create({
+          data: {
+            month: dto.month, year: dto.year, status: PayrollStatus.PROCESSED,
+            employeeCount: rows.length,
+            totalGross: round(rows.reduce((sum, row) => sum + row.gross, 0)),
+            totalDeductions: round(rows.reduce((sum, row) => sum + row.deductions, 0)),
+            totalNet: round(rows.reduce((sum, row) => sum + row.net, 0)),
+            processedAt: new Date(),
+            payslips: { create: rows.map((row) => ({
+              employeeId: row.employeeId,
+              basicSalary: round(row.basic), hra: round(row.hra), otherEarnings: round(row.otherEarnings),
+              grossSalary: round(row.gross), pfDeduction: round(row.pf), esiDeduction: round(row.esi),
+              otherDeductions: round(row.otherDeductions), totalDeductions: round(row.deductions), netSalary: round(row.net),
+            })) },
+          },
+          include: { _count: { select: { payslips: true } } },
+        });
+        await tx.auditLog.create({
+          data: { actorUserId: actor.userId, action: 'PAYROLL_PROCESSED', entityType: 'PayrollRun', entityId: run.id, metadata: { month: dto.month, year: dto.year, employeeCount: rows.length } },
+        });
+        return run;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Payroll run already exists for this month');
+      }
+      throw error;
+    }
+  }
+
+  async approveRun(id: string, actor: AuthenticatedUser) {
+    const run = await this.prisma.payrollRun.findUnique({ where: { id } });
+    if (!run) throw new NotFoundException('Payroll run not found');
+    if (run.status !== PayrollStatus.PROCESSED) throw new ConflictException('Only processed payroll can be approved');
+    const updated = await this.prisma.payrollRun.update({
+      where: { id }, data: { status: PayrollStatus.APPROVED, approvedAt: new Date() },
+    });
+    await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'PAYROLL_APPROVED', entityType: 'PayrollRun', entityId: id } });
+    return updated;
+  }
+
+  async markPaid(id: string, actor: AuthenticatedUser) {
+    const run = await this.prisma.payrollRun.findUnique({ where: { id } });
+    if (!run) throw new NotFoundException('Payroll run not found');
+    if (run.status !== PayrollStatus.APPROVED) throw new ConflictException('Only approved payroll can be marked paid');
+    const updated = await this.prisma.payrollRun.update({
+      where: { id }, data: { status: PayrollStatus.PAID, paidAt: new Date() },
+    });
+    await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'PAYROLL_MARKED_PAID', entityType: 'PayrollRun', entityId: id } });
+    return updated;
+  }
+
+  listRuns() {
+    return this.prisma.payrollRun.findMany({
+      orderBy: [{ year: 'desc' }, { month: 'desc' }],
+      include: { _count: { select: { payslips: true } } },
+    });
+  }
+
+  async myPayslips(actor: AuthenticatedUser) {
+    const employee = await this.prisma.employee.findUnique({ where: { userId: actor.userId }, select: { id: true } });
+    if (!employee) throw new NotFoundException('Employee profile is not linked to this account');
+    return this.prisma.payslip.findMany({
+      where: { employeeId: employee.id, payrollRun: { status: { in: [PayrollStatus.APPROVED, PayrollStatus.PAID] } } },
+      include: { payrollRun: { select: { month: true, year: true, status: true, paidAt: true } } },
+      orderBy: [{ payrollRun: { year: 'desc' } }, { payrollRun: { month: 'desc' } }],
+    });
+  }
+
+  async payslip(id: string, actor: AuthenticatedUser) {
+    const slip = await this.prisma.payslip.findUnique({
+      where: { id },
+      include: { employee: { select: { id: true, userId: true, employeeCode: true, firstName: true, lastName: true } }, payrollRun: true },
+    });
+    if (!slip) throw new NotFoundException('Payslip not found');
+    const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive', 'Accounts'].includes(role));
+    if (!isHr && slip.employee.userId !== actor.userId) throw new ForbiddenException('You can only view your own payslip');
+    const { userId, ...employee } = slip.employee;
+    return { ...slip, employee };
+  }
+}
