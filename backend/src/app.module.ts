@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { EmployeesModule } from './employees/employees.module';
+import { OrganizationModule } from './organization/organization.module';
 
 @Module({
   imports: [
@@ -11,6 +12,7 @@ import { EmployeesModule } from './employees/employees.module';
     PrismaModule,
     AuthModule,
     EmployeesModule,
+    OrganizationModule,
   ],
   controllers: [HealthController],
 })
