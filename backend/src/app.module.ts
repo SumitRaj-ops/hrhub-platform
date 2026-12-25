@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { EmployeesModule } from './employees/employees.module';
 import { OrganizationModule } from './organization/organization.module';
 import { AttendanceModule } from './attendance/attendance.module';
+import { LeaveModule } from './leave/leave.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { AttendanceModule } from './attendance/attendance.module';
     EmployeesModule,
     OrganizationModule,
     AttendanceModule,
+    LeaveModule,
   ],
   controllers: [HealthController],
 })
