@@ -1,0 +1,40 @@
+name: Create Initial Super Admin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create-admin:
+    name: Create first HR Hub Super Admin
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate required secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$DATABASE_URL" ] || { echo "Missing repository secret: DATABASE_URL"; exit 1; }
+          [ -n "$ADMIN_EMAIL" ] || { echo "Missing repository secret: ADMIN_EMAIL"; exit 1; }
+          [ -n "$ADMIN_PASSWORD" ] || { echo "Missing repository secret: ADMIN_PASSWORD"; exit 1; }
+          [ "${#ADMIN_PASSWORD}" -ge 12 ] || { echo "ADMIN_PASSWORD must be at least 12 characters."; exit 1; }
+      - name: Install backend dependencies
+        run: npm install
+      - name: Generate Prisma Client
+        run: npm run db:generate
+      - name: Create initial Super Admin and standard roles
+        run: npm run admin:create
