@@ -59,7 +59,7 @@ export class EmployeeDocumentsService {
   }
 
   async upload(
-    employeeId: string, file: Express.Multer.File, documentType: string, displayName: string,
+    employeeId: string, file: { buffer: Buffer; size: number; mimetype: string }, documentType: string, displayName: string,
     expiresAt: string | undefined, user: AuthenticatedUser, ip?: string, userAgent?: string,
   ) {
     await this.authorize(employeeId, user, true);
