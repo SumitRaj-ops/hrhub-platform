@@ -1,0 +1,41 @@
+name: Database Baseline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Baseline existing Neon schema
+    runs-on: ubuntu-latest
+    if: ${{ secrets.DATABASE_URL != '' }}
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+      - name: Generate Prisma Client
+        run: npm run db:generate
+      - name: Mark existing schema migrations as applied
+        run: |
+          npx prisma migrate resolve --schema ../database/schema.prisma --applied 20261225_init
+          npx prisma migrate resolve --schema ../database/schema.prisma --applied 20261226_attendance
+          npx prisma migrate resolve --schema ../database/schema.prisma --applied 20261226_leave
+          npx prisma migrate resolve --schema ../database/schema.prisma --applied 20261226_payroll
+      - name: Deploy any future pending migrations
+        run: npm run db:deploy
+      - name: Verify migration status
+        run: npx prisma migrate status --schema ../database/schema.prisma
