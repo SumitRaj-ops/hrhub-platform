@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import { Readable } from 'stream';
 import { AuthenticatedUser, CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -26,7 +27,7 @@ export class EmployeeDocumentsController {
   }))
   upload(
     @Param('employeeId', ParseUUIDPipe) employeeId: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: { buffer: Buffer; size: number; mimetype: string },
     @Query('documentType') documentType: string,
     @Query('displayName') displayName: string,
     @Query('expiresAt') expiresAt: string | undefined,
@@ -45,7 +46,7 @@ export class EmployeeDocumentsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     const result = await this.documents.download(employeeId, documentId, user);
-    return new StreamableFile(result.body as NodeJS.ReadableStream, {
+    return new StreamableFile(result.body as unknown as Readable, {
       type: result.mimeType,
       disposition: `attachment; filename="${result.fileName.replace(/["\\\\\r\n]/g, '_')}"`,
     });
