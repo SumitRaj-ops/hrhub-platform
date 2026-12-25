@@ -4,6 +4,10 @@ Next.js 15 + React 19 + TypeScript application for the HR Hub Services internal 
 
 ## Current screens
 - `/` — responsive company HRMS dashboard and module navigation.
+- `/employees` — employee directory preview with search and status filters.
+- `/employees/new` — employee creation form preview with local validation only.
+- `/employees/[id]` — employee profile template; no live record is fetched.
+- `/organization` — branches, departments and designations workspace preview.
 - `/payroll` — payroll workflow overview and documented API route references.
 - `/login` — visual login form only; it is not connected to authentication yet.
 
