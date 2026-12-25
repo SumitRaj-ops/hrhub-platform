@@ -102,14 +102,23 @@ export class LeaveService {
     if (!request) throw new NotFoundException('Leave request not found');
     if (request.status !== LeaveStatus.PENDING) throw new ConflictException('This leave request has already been decided');
     const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive'].includes(role));
-    const approver = await this.employeeFor(actor.userId);
-    if (!isHr && (!actor.roles.some((role) => ['Department Manager', 'Field Supervisor'].includes(role)) || request.employeeId === approver.id || request.employeeId !== (await this.prisma.employee.findFirst({ where: { id: request.employeeId, managerId: approver.id }, select: { id: true } }))?.id)) {
-      throw new ForbiddenException('You can only review leave requests from your direct reports');
+    const approver = isHr
+      ? await this.prisma.employee.findUnique({ where: { userId: actor.userId }, select: { id: true } })
+      : await this.employeeFor(actor.userId);
+    if (!isHr) {
+      const canManage = actor.roles.some((role) => ['Department Manager', 'Field Supervisor'].includes(role));
+      const directReport = await this.prisma.employee.findFirst({
+        where: { id: request.employeeId, managerId: approver?.id },
+        select: { id: true },
+      });
+      if (!canManage || !approver || !directReport) {
+        throw new ForbiddenException('You can only review leave requests from your direct reports');
+      }
     }
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.leaveRequest.update({
         where: { id },
-        data: { status: dto.decision, approverId: approver.id, decisionNote: dto.note, decidedAt: new Date() },
+        data: { status: dto.decision, approverId: approver?.id, decisionNote: dto.note, decidedAt: new Date() },
       });
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'LeaveRequest', entityId: id, metadata: { note: dto.note } },
