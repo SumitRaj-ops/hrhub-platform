@@ -44,7 +44,7 @@ export default function DashboardPage() {
         <Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link>
         <p className="side-caption">WORKSPACE</p>
         <Link className="side-link selected" href="/dashboard">▦ <span>Dashboard</span></Link>
-        <Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link>
+        <Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link><Link className="side-link" href="/leave">▤ <span>Leave & Holidays</span></Link>
         {isHr && <><Link className="side-link" href="/employees">♙ <span>Employees</span></Link><Link className="side-link" href="/organization">⌂ <span>Organization</span></Link><Link className="side-link" href="/payroll">₹ <span>Payroll</span></Link></>}
         <div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div>
       </aside>
