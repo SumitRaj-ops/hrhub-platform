@@ -22,13 +22,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
       - name: Check database secret
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "Add DATABASE_URL in repository Actions secrets first."; exit 1; fi
       - name: Install backend dependencies
-        run: npm ci
+        run: npm install
       - name: Generate Prisma Client
         run: npm run db:generate
       - name: Mark existing schema migrations as applied
