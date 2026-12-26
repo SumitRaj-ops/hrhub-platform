@@ -4,7 +4,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UpsertLeavePolicyDto } from './dto/upsert-leave-policy.dto';
 import { UpdateLeaveCalendarDto } from './dto/update-leave-calendar.dto';
 import { AdjustLeaveBalanceDto } from './dto/adjust-leave-balance.dto';
-const HR=['Super Admin','HR Admin','HR Executive'];
 @Injectable()
 export class AdvancedLeaveService {
  constructor(private readonly prisma:PrismaService){}
