@@ -71,7 +71,7 @@ export class AuthService {
 
     const validPassword = await bcrypt.compare(password, user.passwordHash);
     if (!validPassword) {
-      this.recordFailedLogin(key);
+      await this.recordFailedLogin(key);
       throw new UnauthorizedException('Invalid email or password');
     }
     await this.prisma.loginAttempt.deleteMany({ where: { keyHash: key } });
