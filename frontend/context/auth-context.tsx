@@ -14,6 +14,7 @@ export function AuthProvider({children}:{children:ReactNode}){
 
  useEffect(()=>{
   let active=true;
+  window.sessionStorage.removeItem('hrhub_access_token');
   const applyToken=(next:string|null)=>{setActiveAccessToken(next);setToken(next);};
   const onToken=(event:Event)=>{const next=(event as CustomEvent<string>).detail;if(typeof next==="string")applyToken(next);};
   const onExpired=()=>{applyToken(null);setUser(null);};
@@ -49,6 +50,7 @@ export function AuthProvider({children}:{children:ReactNode}){
   try{
    await fetch(API_BASE_URL+"/auth/logout",{method:"POST",headers:token?{Authorization:"Bearer "+token}:{},credentials:"include",cache:"no-store"});
   }finally{
+   window.sessionStorage.removeItem('hrhub_access_token');
    setActiveAccessToken(null);setToken(null);setUser(null);
   }
  }
