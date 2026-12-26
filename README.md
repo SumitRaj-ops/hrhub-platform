@@ -38,7 +38,7 @@ The project is **not yet certified as production-ready**. A complete end-to-end 
 - Approved leave days are summarized on payslips; salary deductions are not automatically inferred from leave.
 - Leave accrual, working-day/weekend rules and holiday-based leave calculations require the company's written policy and configuration.
 - Email delivery and malware scanning for uploaded files are not configured.
-- Authentication uses 15-minute bearer access tokens, 30-day rotating refresh tokens in HttpOnly/Secure/SameSite cookies, server-side refresh-session revocation, and automatic access-token renewal. Access tokens remain in tab-scoped session storage; a full independent security assessment is still required.
+- Authentication uses 15-minute bearer access tokens, 30-day rotating refresh tokens in HttpOnly/Secure/SameSite cookies, server-side refresh-session revocation, and automatic access-token renewal. Access tokens are held in memory only; a full independent security assessment is still required.
 - GPS is requested only during an explicitly initiated field-attendance action.
 
 ## Security principles
