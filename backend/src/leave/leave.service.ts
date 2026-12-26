@@ -40,8 +40,7 @@ export class LeaveService {
     return { days, policy };
   }
 
-  private async availableLeaveBalance(employeeId: string, leaveType: string, policy: any) {
-    const year = new Date().getUTCFullYear();
+  private async availableLeaveBalance(employeeId: string, leaveType: string, policy: any, year: number) {
     const previous = await this.prisma.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId, leaveType: leaveType as any, year: year - 1 } } });
     const previousPolicy = await this.prisma.leavePolicy.findUnique({ where: { leaveType: leaveType as any } });
     const carry = Math.min(Math.max(0, (previous?.openingBalance ?? 0) + (previous?.carriedForward ?? 0) + (previous?.accrued ?? 0) + (previous?.adjustments ?? 0) - (previous?.used ?? 0)), previousPolicy?.carryForwardLimit ?? 0);
@@ -70,11 +69,11 @@ export class LeaveService {
     const isHalfDay = dto.isHalfDay === true;
     if (isHalfDay && startDate.getTime() !== endDate.getTime()) throw new BadRequestException('Half-day leave must be for a single date');
     const counted = await this.countLeaveDays(startDate, endDate, dto.leaveType);
-    const totalDays = isHalfDay ? 0.5 : counted.days;
+    const totalDays = isHalfDay ? (counted.days > 0 ? 0.5 : 0) : counted.days;
     if (totalDays <= 0) throw new BadRequestException('Selected dates contain only weekly offs or holidays');
     if (totalDays > 90) throw new BadRequestException('A single leave request cannot exceed 90 working days');
     if (dto.leaveType !== 'UNPAID' && counted.policy?.isActive) {
-      const available = await this.availableLeaveBalance(employee.id, dto.leaveType, counted.policy);
+      const available = await this.availableLeaveBalance(employee.id, dto.leaveType, counted.policy, startDate.getUTCFullYear());
       if (!counted.policy.allowNegativeBalance && available < totalDays) {
         throw new BadRequestException(`Insufficient ${dto.leaveType} balance. Available: ${available.toFixed(2)} day(s).`);
       }
