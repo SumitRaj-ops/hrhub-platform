@@ -97,7 +97,7 @@ export class TasksService {
 
     const employee = await this.prisma.employee.findUnique({
       where: { id: dto.assignedToId },
-      select: { id: true, employmentStatus: true },
+      select: { id: true, employmentStatus: true, userId: true },
     });
     if (!employee || employee.employmentStatus === 'EXITED') throw new BadRequestException('Assigned employee is unavailable');
 
@@ -112,6 +112,17 @@ export class TasksService {
       }});
       await tx.taskActivity.create({ data: { taskId: task.id, actorId: actor.userId, action: 'TASK_CREATED', note: 'Task assigned' } });
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'TASK_CREATED', entityType: 'Task', entityId: task.id, metadata: { priority, assignedToId: dto.assignedToId } } });
+      if (employee.userId) {
+        await tx.notification.create({
+          data: {
+            userId: employee.userId,
+            title: 'New task assigned',
+            message: `You have been assigned a task: ${dto.title.trim()}.`,
+            type: 'TASK',
+            link: '/tasks',
+          },
+        });
+      }
       return task;
     });
   }
