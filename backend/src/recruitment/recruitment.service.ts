@@ -85,11 +85,14 @@ export class RecruitmentService {
   async updateCandidateStage(id: string, dto: UpdateCandidateStageDto, actor: AuthenticatedUser) {
     if (!CANDIDATE_STAGES.includes(dto.stage)) throw new BadRequestException('Invalid candidate stage');
     return this.prisma.$transaction(async tx => {
-      const exists = await tx.candidate.findUnique({ where: { id }, select: { id: true, stage: true } });
+      const exists = await tx.candidate.findUnique({ where: { id }, select: { id: true, stage: true, firstName: true, lastName: true, jobOpening: { select: { title: true, createdById: true } } } });
       if (!exists) throw new NotFoundException('Candidate not found');
       const candidate = await tx.candidate.update({ where: { id }, data: { stage: dto.stage } });
       await tx.candidateActivity.create({ data: { candidateId: id, actorUserId: actor.userId, action: 'STAGE_CHANGED', note: dto.note ?? (exists.stage + ' -> ' + dto.stage) } });
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'CANDIDATE_STAGE_UPDATED', entityType: 'Candidate', entityId: id, metadata: { from: exists.stage, to: dto.stage } } });
+      if (exists.jobOpening.createdById !== actor.userId) {
+        await tx.notification.create({ data: { userId: exists.jobOpening.createdById, title: 'Candidate stage updated', message: `${exists.firstName} ${exists.lastName ?? ''} moved to ${dto.stage} for ${exists.jobOpening.title}.`.trim(), type: 'RECRUITMENT', link: '/recruitment' } });
+      }
       return candidate;
     });
   }
