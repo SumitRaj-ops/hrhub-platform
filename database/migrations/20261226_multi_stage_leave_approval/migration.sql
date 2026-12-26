@@ -16,3 +16,17 @@ CREATE TABLE "LeaveApprovalStep" (
 CREATE UNIQUE INDEX "LeaveApprovalStep_requestId_sequence_key" ON "LeaveApprovalStep"("requestId","sequence");
 CREATE INDEX "LeaveApprovalStep_stage_status_idx" ON "LeaveApprovalStep"("stage","status");
 CREATE INDEX "LeaveApprovalStep_requestId_status_idx" ON "LeaveApprovalStep"("requestId","status");
+
+-- Backfill pending requests created before staged approvals were introduced.
+UPDATE "LeaveRequest" lr
+SET "currentApprovalStage" = CASE WHEN e."managerId" IS NULL THEN 'HR' ELSE 'MANAGER' END
+FROM "Employee" e
+WHERE e."id" = lr."employeeId" AND lr."status" = 'PENDING';
+
+INSERT INTO "LeaveApprovalStep" ("requestId","stage","sequence","status")
+SELECT lr."id", lr."currentApprovalStage", 1, 'PENDING'
+FROM "LeaveRequest" lr
+WHERE lr."status" = 'PENDING'
+  AND NOT EXISTS (
+    SELECT 1 FROM "LeaveApprovalStep" st WHERE st."requestId" = lr."id"
+  );
