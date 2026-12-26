@@ -1,8 +1,8 @@
 import { IsDateString, IsIn, IsString, IsOptional, IsBoolean, MaxLength, MinLength } from 'class-validator';
 
 export class ApplyLeaveDto {
-  @IsIn(['CASUAL', 'SICK', 'EARNED', 'UNPAID', 'OTHER'])
-  leaveType!: 'CASUAL' | 'SICK' | 'EARNED' | 'UNPAID' | 'OTHER';
+  @IsIn(['CASUAL', 'SICK', 'EARNED', 'UNPAID', 'OTHER', 'COMP_OFF'])
+  leaveType!: 'CASUAL' | 'SICK' | 'EARNED' | 'UNPAID' | 'OTHER' | 'COMP_OFF';
 
   @IsDateString()
   startDate!: string;
