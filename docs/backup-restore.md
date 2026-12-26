@@ -8,7 +8,7 @@ This runbook applies to the single-company production HRMS.
 - A manual Neon snapshot named **HR Hub Services pre-final-completion backup** was created on 2026-12-26.
 - Automatic Neon snapshot scheduling is not enabled for this project on its current plan.
 - A Neon snapshot protects database state only. It is not a backup of uploaded employee documents or expense receipts stored in object storage.
-- The repository contains a **manual GitHub Actions offsite backup workflow** at `.github/workflows/manual-backup.yml`. It is not automatic or operational until all required GitHub Actions secrets are configured and a successful run is verified.
+- The repository contains a GitHub Actions offsite backup workflow at `.github/workflows/manual-backup.yml`, with a weekly Sunday 02:00 UTC schedule and a manual trigger. The schedule is not operational until all required GitHub Actions secrets are configured and a successful run is verified.
 
 ## Configure the manual offsite backup
 
@@ -30,7 +30,7 @@ Add these repository Actions secrets in GitHub Settings → Secrets and variable
 
 Create a narrowly scoped Neon storage credential with read access to the private file bucket, and destination credentials with write/list/read permissions needed for verification. Never paste credentials into chat or commit them to GitHub.
 
-After setting all secrets, open GitHub Actions → **HR Hub manual offsite backup** → Run workflow. The workflow exports the database with `pg_dump`, copies private employee/expense files to a timestamped prefix in the independent bucket, and verifies the copied data. Check the run logs for the explicit success message. A failed or unrun workflow is not a completed backup.
+After setting all secrets, open GitHub Actions → **HR Hub manual offsite backup** → Run workflow for the first run. The workflow exports the database with `pg_dump`, copies private employee/expense files to a timestamped prefix in the independent bucket, and verifies the copied data. Check the run logs for the explicit success message. Once a run succeeds, the workflow is scheduled weekly on Sunday at 02:00 UTC. A failed or unrun workflow is not a completed backup.
 
 Configure lifecycle/retention on the independent destination according to the business retention policy. Keep backup access restricted and test restoration periodically. This workflow is manual-triggered only; it does not create an automatic schedule.
 
