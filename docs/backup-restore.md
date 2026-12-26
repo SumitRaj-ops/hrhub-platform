@@ -32,7 +32,7 @@ Create a narrowly scoped Neon storage credential with read access to the private
 
 After setting all secrets, open GitHub Actions → **HR Hub manual offsite backup** → Run workflow for the first run. The workflow exports the database with `pg_dump`, copies private employee/expense files to a timestamped prefix in the independent bucket, and verifies the copied data. Check the run logs for the explicit success message. Once a run succeeds, the workflow is scheduled weekly on Sunday at 02:00 UTC. A failed or unrun workflow is not a completed backup.
 
-Configure lifecycle/retention on the independent destination according to the business retention policy. Keep backup access restricted and test restoration periodically. This workflow is manual-triggered only; it does not create an automatic schedule.
+Configure lifecycle/retention on the independent destination according to the business retention policy. Keep backup access restricted and test restoration periodically. The workflow supports both manual runs and the weekly Sunday 02:00 UTC schedule. Scheduled runs will fail until all required secrets are configured; verify the first manual run succeeds before relying on the schedule.
 
 ## Required operating routine
 
