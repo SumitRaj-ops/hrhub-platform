@@ -39,5 +39,32 @@ export class AdvancedLeaveService {
  }
  async myBalances(user:AuthenticatedUser){const employee=await this.employeeFor(user.userId);const year=new Date().getUTCFullYear();const policies=await this.prisma.leavePolicy.findMany({where:{isActive:true}});return Promise.all(policies.map(p=>this.balance(employee.id,employee.dateOfJoining,p.leaveType,year,p)));}
  async allBalances(){const year=new Date().getUTCFullYear();const [employees,policies]=await Promise.all([this.prisma.employee.findMany({where:{employmentStatus:{not:'EXITED'}},select:{id:true,employeeCode:true,firstName:true,lastName:true,dateOfJoining:true}}),this.prisma.leavePolicy.findMany({where:{isActive:true}})]);const result: any[]=[];for(const e of employees){for(const p of policies){const b=await this.balance(e.id,e.dateOfJoining,p.leaveType,year,p);result.push({...b,employee:{id:e.id,employeeCode:e.employeeCode,firstName:e.firstName,lastName:e.lastName}});}}return result;}
+ async reconcileBalances(){
+  const year=new Date().getUTCFullYear();
+  const [employees,policies]=await Promise.all([
+   this.prisma.employee.findMany({where:{employmentStatus:{not:'EXITED'}},select:{id:true,employeeCode:true,firstName:true,lastName:true,dateOfJoining:true}}),
+   this.prisma.leavePolicy.findMany({where:{isActive:true}})
+  ]);
+  const differences:any[]=[];
+  for(const employee of employees){
+   for(const policy of policies){
+    const row=await this.prisma.leaveBalance.findUnique({where:{employeeId_leaveType_year:{employeeId:employee.id,leaveType:policy.leaveType,year}}});
+    const joiningYear=employee.dateOfJoining?.getUTCFullYear();
+    const elapsedMonths=joiningYear!==undefined&&joiningYear>year?0:joiningYear===year?Math.max(0,new Date().getUTCMonth()+1-(employee.dateOfJoining?.getUTCMonth()??0)):new Date().getUTCMonth()+1;
+    const expectedAccrued=policy.accrualMethod==='ANNUAL'?(elapsedMonths>=12?policy.annualEntitlement:0):policy.annualEntitlement*elapsedMonths/12;
+    const previous=await this.prisma.leaveBalance.findUnique({where:{employeeId_leaveType_year:{employeeId:employee.id,leaveType:policy.leaveType,year:year-1}}});
+    const previousAvailable=Math.max(0,(previous?.openingBalance??0)+(previous?.carriedForward??0)+(previous?.accrued??0)+(previous?.adjustments??0)-(previous?.used??0));
+    const expectedCarry=Math.min(previousAvailable,policy.carryForwardLimit??0);
+    const storedAccrued=row?.accrued??0;
+    const storedCarry=row?.carriedForward??0;
+    const accruedDifference=Number((expectedAccrued-storedAccrued).toFixed(4));
+    const carryDifference=Number((expectedCarry-storedCarry).toFixed(4));
+    if(Math.abs(accruedDifference)>0.01||Math.abs(carryDifference)>0.01||!row){
+     differences.push({employee:{id:employee.id,employeeCode:employee.employeeCode,name:[employee.firstName,employee.lastName].filter(Boolean).join(' ')},leaveType:policy.leaveType,year,storedAccrued,expectedAccrued,accruedDifference,storedCarry,expectedCarry,carryDifference,balanceMissing:!row});
+    }
+   }
+  }
+  return {year,checkedEmployees:employees.length,checkedPolicies:policies.length,checkedBalances:employees.length*policies.length,differenceCount:differences.length,differences};
+ }
  async adjust(dto:AdjustLeaveBalanceDto,user:AuthenticatedUser){const employee=await this.prisma.employee.findUnique({where:{id:dto.employeeId},select:{id:true,dateOfJoining:true}});if(!employee)throw new NotFoundException('Employee not found');const policy=await this.prisma.leavePolicy.findUnique({where:{leaveType:dto.leaveType}});const year=new Date().getUTCFullYear();const b=await this.balance(employee.id,employee.dateOfJoining,dto.leaveType,year,policy);const updated=await this.prisma.leaveBalance.update({where:{id:b.id},data:{adjustments:{increment:dto.amount}}});await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:'LEAVE_BALANCE_ADJUSTED',entityType:'LeaveBalance',entityId:updated.id,metadata:{employeeId:employee.id,leaveType:dto.leaveType,amount:dto.amount,reason:dto.reason}}});return {...updated,available:updated.openingBalance+updated.carriedForward+updated.accrued+updated.adjustments-updated.used};}
 }
