@@ -888,3 +888,79 @@ model LeaveBalance {
   @@unique([employeeId, leaveType, year])
   @@index([year, leaveType])
 }
+
+
+// Configurable payroll additions. Statutory values are stored as company-approved
+// configuration; this schema does not calculate legal rates or tax liability.
+model SalaryComponent {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  componentType String
+  calculationType String @default("FIXED")
+  defaultAmount Decimal @default(0) @db.Decimal(12, 2)
+  isTaxable   Boolean  @default(true)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([componentType, isActive, sortOrder])
+}
+
+model EmployeeLoan {
+  id            String   @id @default(uuid()) @db.Uuid
+  employeeId    String   @db.Uuid
+  loanType      String   @default("ADVANCE")
+  principal     Decimal  @db.Decimal(12, 2)
+  outstanding   Decimal  @db.Decimal(12, 2)
+  monthlyInstallment Decimal @db.Decimal(12, 2)
+  startMonth    Int
+  startYear     Int
+  status        String   @default("PENDING")
+  notes         String?
+  requestedById String   @db.Uuid
+  approvedById  String?  @db.Uuid
+  approvedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([employeeId, status])
+  @@index([status, startYear, startMonth])
+}
+
+model Reimbursement {
+  id            String   @id @default(uuid()) @db.Uuid
+  employeeId    String   @db.Uuid
+  category      String
+  description   String
+  amount        Decimal  @db.Decimal(12, 2)
+  expenseDate   DateTime @db.Date
+  status        String   @default("PENDING")
+  receiptObjectKey String?
+  requestedById String   @db.Uuid
+  reviewedById  String?  @db.Uuid
+  reviewedAt    DateTime?
+  reviewNote    String?
+  payrollRunId  String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([employeeId, status, expenseDate])
+  @@index([status, createdAt])
+}
+
+model StatutoryPayrollConfig {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  displayName String
+  enabled     Boolean  @default(false)
+  employeeRate Decimal? @db.Decimal(8, 4)
+  employerRate Decimal? @db.Decimal(8, 4)
+  wageCeiling Decimal? @db.Decimal(12, 2)
+  effectiveFrom DateTime @db.Date
+  effectiveTo DateTime? @db.Date
+  notes       String?
+  reviewedById String? @db.Uuid
+  reviewedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([code, effectiveFrom, effectiveTo])
+}
