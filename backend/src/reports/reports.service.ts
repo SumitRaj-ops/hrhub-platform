@@ -11,7 +11,7 @@ export class ReportsService {
   const [employeeTotal,employeesByStatus,departments,attendanceByStatus,attendanceCount,leaveByStatus,leavePending,payrollRuns,expensesByStatus,assetsByStatus,tasksByStatus,openJobs,candidates] = await Promise.all([
    this.prisma.employee.count(),
    this.prisma.employee.groupBy({by:['employmentStatus'],_count:{_all:true}}),
-   this.prisma.department.count({where:{isActive:true}}),
+   this.prisma.department.count(),
    this.prisma.attendance.groupBy({by:['status'],where:{workDate:{gte:last30Days}},_count:{_all:true}}),
    this.prisma.attendance.count({where:{workDate:{gte:last30Days}}}),
    this.prisma.leaveRequest.groupBy({by:['status'],_count:{_all:true}}),
