@@ -9,7 +9,7 @@ const HR=['Super Admin','HR Admin','HR Executive'];
 @Injectable()
 export class AdvancedAttendanceService {
  constructor(private readonly prisma:PrismaService){}
- private async employee(user:AuthenticatedUser){const e=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true,employeeCode:true,shiftId:true}});if(!e)throw new ForbiddenException('Employee profile not linked');return e;}
+ private async employee(user:AuthenticatedUser){const e=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true,employeeCode:true,shiftId:true,managerId:true}});if(!e)throw new ForbiddenException('Employee profile not linked');return e;}
  private isHr(user:AuthenticatedUser){return user.roles.some(r=>HR.includes(r));}
  async policy(){return this.prisma.attendancePolicy.upsert({where:{id:'default'},create:{id:'default'},update:{}});}
  async updatePolicy(dto:UpdateAttendancePolicyDto,user:AuthenticatedUser){const unique=[...new Set(dto.weeklyOffDays)];if(unique.length!==dto.weeklyOffDays.length)throw new BadRequestException('Weekly off days must be unique');const item=await this.prisma.attendancePolicy.upsert({where:{id:'default'},create:{id:'default',...dto,weeklyOffDays:unique},update:{...dto,weeklyOffDays:unique}});await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:'ATTENDANCE_POLICY_UPDATED',entityType:'AttendancePolicy',entityId:'default'}});return item;}
