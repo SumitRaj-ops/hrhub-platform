@@ -848,6 +848,7 @@ model CompOffCredit {
   employeeId String @db.Uuid
   overtimeRequestId String @unique @db.Uuid
   creditedMinutes Int
+  remainingMinutes Int @default(0)
   expiresAt DateTime
   usedAt DateTime?
   status String @default("AVAILABLE")
