@@ -30,7 +30,7 @@ export class AttendanceService {
   }
 
   private async employeeFor(userId: string) {
-    const employee = await this.prisma.employee.findUnique({ where: { userId }, select: { id: true, employeeCode: true, managerId: true } });
+    const employee = await this.prisma.employee.findUnique({ where: { userId }, select: { id: true, employeeCode: true, managerId: true, shiftId: true } });
     if (!employee) throw new NotFoundException('Employee profile is not linked to this account');
     return employee;
   }
@@ -46,8 +46,9 @@ export class AttendanceService {
     const now = new Date();
     const date = this.istDate(now);
     let status: 'PRESENT' | 'LATE' = 'PRESENT';
-    if (dto.shiftId) {
-      const shift = await this.prisma.shift.findFirst({ where: { id: dto.shiftId, isActive: true } });
+    const assignedShiftId = dto.shiftId ?? employee.shiftId ?? undefined;
+    if (assignedShiftId) {
+      const shift = await this.prisma.shift.findFirst({ where: { id: assignedShiftId, isActive: true } });
       if (!shift) throw new NotFoundException('Active shift not found');
       const [hour, minute] = shift.startTime.split(':').map(Number);
       if (this.istMinutes(now) > hour * 60 + minute + shift.graceMinutes) status = 'LATE';
@@ -57,7 +58,7 @@ export class AttendanceService {
         const record = await tx.attendance.create({
           data: {
             employeeId: employee.id,
-            shiftId: dto.shiftId,
+            shiftId: assignedShiftId,
             workDate: new Date(`${date}T00:00:00.000Z`),
             source: dto.source as AttendanceSource,
             status,
