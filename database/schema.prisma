@@ -215,6 +215,7 @@ model Employee {
   performanceReviewsGiven PerformanceReview[] @relation("ReviewReviewer")
   expenses Expense[]
   assignedAssets Asset[]
+  lifecycleCases EmployeeLifecycleCase[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -648,3 +649,46 @@ model Announcement {
   @@index([createdById, createdAt])
 }
 
+
+
+enum LifecycleType {
+  ONBOARDING
+  EXIT
+}
+
+enum LifecycleStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+model EmployeeLifecycleCase {
+  id          String          @id @default(uuid()) @db.Uuid
+  employeeId  String          @db.Uuid
+  type        LifecycleType
+  status      LifecycleStatus @default(OPEN)
+  effectiveDate DateTime?     @db.Date
+  notes       String?
+  employee    Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  tasks       EmployeeLifecycleTask[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([employeeId, type, status])
+  @@index([status, effectiveDate])
+}
+
+model EmployeeLifecycleTask {
+  id          String   @id @default(uuid()) @db.Uuid
+  caseId      String   @db.Uuid
+  title       String
+  description String?
+  isRequired  Boolean  @default(true)
+  completedAt DateTime?
+  completedById String? @db.Uuid
+  case        EmployeeLifecycleCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([caseId, completedAt])
+}
