@@ -141,8 +141,16 @@ export class LeaveService {
     const autoApprove = counted.policy?.isActive === true && counted.policy.requiresApproval === false;
     return this.prisma.$transaction(async (tx) => {
       const request = await tx.leaveRequest.create({
-        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, isHalfDay, reason: dto.reason, status: autoApprove ? LeaveStatus.APPROVED : LeaveStatus.PENDING, decidedAt: autoApprove ? new Date() : undefined },
+        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, isHalfDay, reason: dto.reason, status: autoApprove ? LeaveStatus.APPROVED : LeaveStatus.PENDING, currentApprovalStage: autoApprove ? 'COMPLETED' : (employee.managerId ? 'MANAGER' : 'HR'), decidedAt: autoApprove ? new Date() : undefined },
       });
+      if (!autoApprove) {
+        await tx.leaveApprovalStep.create({data:{
+          requestId: request.id,
+          stage: employee.managerId ? 'MANAGER' : 'HR',
+          sequence: 1,
+          status: 'PENDING',
+        }});
+      }
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: autoApprove ? 'LEAVE_AUTO_APPROVED' : 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays, isHalfDay } },
       });
@@ -214,7 +222,7 @@ export class LeaveService {
     const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive'].includes(role));
     if (isHr) {
       return this.prisma.leaveRequest.findMany({
-        where: { status: LeaveStatus.PENDING },
+        where: { status: LeaveStatus.PENDING, currentApprovalStage: 'HR' },
         include: { employee: { select: { id: true, employeeCode: true, firstName: true, lastName: true, department: { select: { name: true } } } } },
         orderBy: { createdAt: 'asc' },
       });
@@ -224,7 +232,7 @@ export class LeaveService {
     }
     const manager = await this.employeeFor(actor.userId);
     return this.prisma.leaveRequest.findMany({
-      where: { status: LeaveStatus.PENDING, employee: { managerId: manager.id } },
+      where: { status: LeaveStatus.PENDING, currentApprovalStage: 'MANAGER', employee: { managerId: manager.id } },
       include: { employee: { select: { id: true, employeeCode: true, firstName: true, lastName: true, department: { select: { name: true } } } } },
       orderBy: { createdAt: 'asc' },
     });
@@ -237,58 +245,89 @@ export class LeaveService {
     });
     if (!request) throw new NotFoundException('Leave request not found');
     if (request.status !== LeaveStatus.PENDING) throw new ConflictException('This leave request has already been decided');
+
     const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive'].includes(role));
-    const approver = isHr
-      ? await this.prisma.employee.findUnique({ where: { userId: actor.userId }, select: { id: true } })
-      : await this.employeeFor(actor.userId);
-    if (!isHr) {
-      const canManage = actor.roles.some((role) => ['Department Manager', 'Field Supervisor'].includes(role));
+    const isManager = actor.roles.some((role) => ['Department Manager', 'Field Supervisor'].includes(role));
+    const approver = await this.prisma.employee.findUnique({ where: { userId: actor.userId }, select: { id: true } });
+    if (!approver) throw new ForbiddenException('Approver employee profile not found');
+    if (request.currentApprovalStage === 'MANAGER') {
+      if (isHr || !isManager) throw new ForbiddenException('This request must first be reviewed by the employee manager');
       const directReport = await this.prisma.employee.findFirst({
-        where: { id: request.employeeId, managerId: approver?.id },
-        select: { id: true },
+        where: { id: request.employeeId, managerId: approver.id }, select: { id: true },
       });
-      if (!canManage || !approver || !directReport) {
-        throw new ForbiddenException('You can only review leave requests from your direct reports');
-      }
+      if (!directReport) throw new ForbiddenException('You can only review leave requests from your direct reports');
+    } else if (request.currentApprovalStage === 'HR') {
+      if (!isHr) throw new ForbiddenException('This request is awaiting HR approval');
+    } else {
+      throw new ConflictException('Leave request has no pending approval stage');
     }
+
     return this.prisma.$transaction(async (tx) => {
-      const changed = await tx.leaveRequest.updateMany({
-        where: { id, status: LeaveStatus.PENDING },
-        data: { status: dto.decision, approverId: approver?.id, decisionNote: dto.note, decidedAt: new Date() },
+      const currentStep = await tx.leaveApprovalStep.findFirst({
+        where: { requestId: id, status: 'PENDING' }, orderBy: { sequence: 'asc' },
       });
-      if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
-      if (dto.decision === 'APPROVED' && request.leaveType === 'COMP_OFF') {
-        await this.consumeCompOff(tx, request.employeeId, request.totalDays, request.endDate);
+      if (!currentStep || currentStep.stage !== request.currentApprovalStage) {
+        throw new ConflictException('Approval stage changed; refresh and try again');
       }
-      if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID' && request.leaveType !== 'COMP_OFF') {
-        const policy = await tx.leavePolicy.findUnique({ where: { leaveType: request.leaveType } });
-        if (policy?.isActive) {
-          const year = request.startDate.getUTCFullYear();
-          const balance = await tx.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } } });
-          const available = (balance?.openingBalance ?? 0) + (balance?.carriedForward ?? 0) + (balance?.accrued ?? 0) + (balance?.adjustments ?? 0) - (balance?.used ?? 0);
-          if (!policy.allowNegativeBalance && available < request.totalDays) throw new BadRequestException('Insufficient leave balance at approval time');
-          await tx.leaveBalance.upsert({
-            where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } },
-            create: { employeeId: request.employeeId, leaveType: request.leaveType, year, used: request.totalDays },
-            update: { used: { increment: request.totalDays } },
-          });
+      const stepChanged = await tx.leaveApprovalStep.updateMany({
+        where: { id: currentStep.id, status: 'PENDING' },
+        data: { status: dto.decision, approverId: approver.id, decisionNote: dto.note, decidedAt: new Date() },
+      });
+      if (stepChanged.count !== 1) throw new ConflictException('Approval step was already decided');
+
+      const isFinalStage = request.currentApprovalStage === 'HR' || dto.decision === 'REJECTED';
+      if (!isFinalStage) {
+        const changed = await tx.leaveRequest.updateMany({
+          where: { id, status: LeaveStatus.PENDING, currentApprovalStage: 'MANAGER' },
+          data: { currentApprovalStage: 'HR' },
+        });
+        if (changed.count !== 1) throw new ConflictException('Leave request changed; refresh and try again');
+        await tx.leaveApprovalStep.create({data:{requestId:id,stage:'HR',sequence:2,status:'PENDING'}});
+        const hrUsers = await tx.user.findMany({
+          where: { status: 'ACTIVE', roles: { some: { role: { name: { in: ['Super Admin','HR Admin','HR Executive'] } } } } },
+          select: { id: true },
+        });
+        if (hrUsers.length) await tx.notification.createMany({data:hrUsers.map((u)=>({
+          userId:u.id,title:'Leave request awaiting HR approval',
+          message:'A manager approved a leave request. HR review is now required.',
+          type:'LEAVE',link:'/leave',
+        }))});
+      } else {
+        const finalStatus = dto.decision === 'APPROVED' ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
+        const changed = await tx.leaveRequest.updateMany({
+          where: { id, status: LeaveStatus.PENDING, currentApprovalStage: request.currentApprovalStage },
+          data: { status: finalStatus, approverId: approver.id, decisionNote: dto.note, decidedAt: new Date(), currentApprovalStage: 'COMPLETED' },
+        });
+        if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
+
+        if (dto.decision === 'APPROVED' && request.leaveType === 'COMP_OFF') {
+          await this.consumeCompOff(tx, request.employeeId, request.totalDays, request.endDate);
         }
-      }
-      const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
-      await tx.auditLog.create({
-        data: { actorUserId: actor.userId, action: dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'LeaveRequest', entityId: id, metadata: { note: dto.note } },
-      });
-      if (request.employee.userId) {
-        await tx.notification.create({
-          data: {
-            userId: request.employee.userId,
-            title: dto.decision === 'APPROVED' ? 'Leave approved' : 'Leave rejected',
-            message: dto.note?.trim() || `Your leave request was ${dto.decision.toLowerCase()}.`,
-            type: 'LEAVE',
-            link: '/leave',
-          },
+        if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID' && request.leaveType !== 'COMP_OFF') {
+          const policy = await tx.leavePolicy.findUnique({ where: { leaveType: request.leaveType } });
+          if (policy?.isActive) {
+            const year = request.startDate.getUTCFullYear();
+            const balance = await tx.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } } });
+            const available = (balance?.openingBalance ?? 0) + (balance?.carriedForward ?? 0) + (balance?.accrued ?? 0) + (balance?.adjustments ?? 0) - (balance?.used ?? 0);
+            if (!policy.allowNegativeBalance && available < request.totalDays) throw new BadRequestException('Insufficient leave balance at approval time');
+            await tx.leaveBalance.upsert({
+              where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } },
+              create: { employeeId: request.employeeId, leaveType: request.leaveType, year, used: request.totalDays },
+              update: { used: { increment: request.totalDays } },
+            });
+          }
+        }
+        if (request.employee.userId) await tx.notification.create({
+          data: { userId: request.employee.userId, title: dto.decision === 'APPROVED' ? 'Leave approved' : 'Leave rejected',
+            message: dto.note?.trim() || `Your leave request was ${dto.decision.toLowerCase()}.`, type:'LEAVE', link:'/leave' },
         });
       }
+
+      const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
+      await tx.auditLog.create({
+        data: { actorUserId: actor.userId, action: request.currentApprovalStage === 'MANAGER' && dto.decision === 'APPROVED' ? 'LEAVE_MANAGER_APPROVED_AWAITING_HR' : (dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED'),
+          entityType: 'LeaveRequest', entityId: id, metadata: { stage: request.currentApprovalStage, note: dto.note } },
+      });
       return updated;
     });
   }
