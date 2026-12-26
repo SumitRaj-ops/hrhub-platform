@@ -528,6 +528,9 @@ model Expense {
   decisionNote   String?
   reviewedAt     DateTime?
   paidAt         DateTime?
+  receiptObjectKey String?
+  receiptMimeType String?
+  receiptSizeBytes Int?
   employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   submittedBy    User     @relation("ExpenseSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
   reviewedBy     User?    @relation("ExpenseReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
