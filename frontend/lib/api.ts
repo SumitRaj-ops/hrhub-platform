@@ -11,7 +11,10 @@ async function refreshAccessToken(): Promise<string | null> {
   if (!refreshInFlight) {
     refreshInFlight = fetch(API_BASE_URL + '/auth/refresh', { method: 'POST', credentials: 'include', cache: 'no-store' })
       .then(async (response) => {
-        if (!response.ok) return null;
+        if (!response.ok) {
+          if (response.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event('hrhub:expired'));
+          return null;
+        }
         const payload = await response.json().catch(() => null);
         const nextToken = typeof payload?.accessToken === 'string' ? payload.accessToken : null;
         if (nextToken) {
