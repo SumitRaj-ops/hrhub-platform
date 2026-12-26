@@ -265,6 +265,7 @@ model LeaveRequest {
   startDate    DateTime    @db.Date
   endDate      DateTime    @db.Date
   totalDays    Float
+  isHalfDay    Boolean     @default(false)
   reason       String
   status       LeaveStatus @default(PENDING)
   approverId   String?     @db.Uuid
