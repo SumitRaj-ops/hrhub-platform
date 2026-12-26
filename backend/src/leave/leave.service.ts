@@ -91,6 +91,20 @@ export class LeaveService {
       if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
       const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'LEAVE_CANCELLED', entityType: 'LeaveRequest', entityId: id } });
+      if (employee.managerId) {
+        const manager = await tx.employee.findUnique({ where: { id: employee.managerId }, select: { userId: true } });
+        if (manager?.userId && manager.userId !== actor.userId) {
+          await tx.notification.create({
+            data: {
+              userId: manager.userId,
+              title: 'Leave request cancelled',
+              message: 'A team member cancelled a pending leave request.',
+              type: 'LEAVE',
+              link: '/leave',
+            },
+          });
+        }
+      }
       return updated;
     });
   }
