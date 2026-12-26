@@ -72,11 +72,12 @@ export class RecruitmentService {
     const job = await this.prisma.jobOpening.findUnique({ where: { id: jobId }, select: { id: true } });
     if (!job) throw new NotFoundException('Job opening not found');
     if (stage && !CANDIDATE_STAGES.includes(stage)) throw new BadRequestException('Invalid candidate stage');
-    return this.prisma.candidate.findMany({
+    const rows = await this.prisma.candidate.findMany({
       where: { jobOpeningId: jobId, ...(stage ? { stage } : {}) },
       include: { activities: { orderBy: { createdAt: 'desc' }, take: 10 } },
       orderBy: { appliedAt: 'desc' },
     });
+    return rows.map(({ resumeObjectKey, ...candidate }) => ({ ...candidate, resumeAvailable: Boolean(resumeObjectKey) }));
   }
 
   async addCandidate(jobId: string, dto: CreateCandidateDto, actor: AuthenticatedUser) {
