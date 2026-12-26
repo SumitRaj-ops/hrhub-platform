@@ -9,6 +9,7 @@ import { AttendanceModule } from './attendance/attendance.module';
 import { LeaveModule } from './leave/leave.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { EmployeeDocumentsModule } from './employee-documents/employee-documents.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { EmployeeDocumentsModule } from './employee-documents/employee-documents
     LeaveModule,
     PayrollModule,
     EmployeeDocumentsModule,
+    AuditModule,
   ],
   controllers: [HealthController],
 })
