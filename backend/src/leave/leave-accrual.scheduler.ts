@@ -22,10 +22,11 @@ export class LeaveAccrualScheduler implements OnModuleInit, OnModuleDestroy {
 
   private async runIfDue() {
     const now = new Date();
-    if (now.getUTCDate() !== 1 || now.getUTCHours() < 2) return;
+    // Run daily after the first day so downtime on the 1st is caught up.
+    // Daily upserts also include employees or policies added later in the month.
+    if (now.getUTCDate() < 1 || now.getUTCHours() < 2) return;
     const dateKey = now.toISOString().slice(0, 10);
     if (this.lastRunDate === dateKey) return;
-    this.lastRunDate = dateKey;
     try {
       const result = await this.prisma.$transaction(async (tx) => {
         const lock = await tx.$queryRaw<Array<{ locked: boolean }>>`SELECT pg_try_advisory_xact_lock(76120420261226) AS locked`;
@@ -67,6 +68,7 @@ export class LeaveAccrualScheduler implements OnModuleInit, OnModuleDestroy {
         }
         return { skipped: false, employees: employees.length, balances };
       }, { timeout: 120000 });
+      if (!result.skipped) this.lastRunDate = dateKey;
       this.logger.log(`Leave accrual run ${dateKey}: ${JSON.stringify(result)}`);
     } catch (error) {
       this.lastRunDate = '';
