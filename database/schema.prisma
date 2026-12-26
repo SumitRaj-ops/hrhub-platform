@@ -28,6 +28,7 @@ enum AttendanceSource {
 }
 
 enum LeaveType {
+  COMP_OFF
   CASUAL
   SICK
   EARNED
