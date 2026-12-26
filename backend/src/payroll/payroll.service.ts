@@ -22,10 +22,11 @@ export class PayrollService {
       effectiveFrom: new Date(dto.effectiveFrom.slice(0, 10) + 'T00:00:00.000Z'),
       isActive: true,
     };
-    const salary = await this.prisma.salaryStructure.upsert({
-      where: { employeeId: dto.employeeId },
-      create: { employeeId: dto.employeeId, ...data },
-      update: data,
+    const salary = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.salaryStructure.findFirst({ where: { employeeId: dto.employeeId, effectiveFrom: data.effectiveFrom } });
+      await tx.salaryStructure.updateMany({ where: { employeeId: dto.employeeId, isActive: true }, data: { isActive: false } });
+      if (existing) return tx.salaryStructure.update({ where: { id: existing.id }, data: { ...data, isActive: true } });
+      return tx.salaryStructure.create({ data: { employeeId: dto.employeeId, ...data } });
     });
     await this.prisma.auditLog.create({
       data: { actorUserId: actor.userId, action: 'SALARY_STRUCTURE_SET', entityType: 'SalaryStructure', entityId: salary.id, metadata: { employeeId: dto.employeeId } },
@@ -34,8 +35,9 @@ export class PayrollService {
   }
 
   async getSalary(employeeId: string) {
-    const salary = await this.prisma.salaryStructure.findUnique({
-      where: { employeeId },
+    const salary = await this.prisma.salaryStructure.findFirst({
+      where: { employeeId, effectiveFrom: { lte: new Date() } },
+      orderBy: { effectiveFrom: 'desc' },
       select: { id: true, employeeId: true, basicSalary: true, hra: true, otherEarnings: true, pfDeduction: true, esiDeduction: true, otherDeductions: true, effectiveFrom: true, isActive: true, updatedAt: true },
     });
     if (!salary) throw new NotFoundException('Salary structure not found');
@@ -47,8 +49,8 @@ export class PayrollService {
     if (existing) throw new ConflictException('Payroll run already exists for this month');
     const periodEnd = new Date(Date.UTC(dto.year, dto.month, 0));
     const employees = await this.prisma.employee.findMany({
-      where: { employmentStatus: EmploymentStatus.ACTIVE, salaryStructure: { is: { isActive: true, effectiveFrom: { lte: periodEnd } } } },
-      include: { salaryStructure: true },
+      where: { employmentStatus: EmploymentStatus.ACTIVE, salaryStructures: { some: { effectiveFrom: { lte: periodEnd } } } },
+      include: { salaryStructures: { where: { effectiveFrom: { lte: periodEnd } }, orderBy: { effectiveFrom: 'desc' }, take: 1 } },
     });
     if (!employees.length) throw new ConflictException('No active employees have an effective salary structure for this period');
 
@@ -95,7 +97,8 @@ export class PayrollService {
     }
 
     const rows = employees.map((employee) => {
-      const salary = employee.salaryStructure!;
+      const salary = employee.salaryStructures[0];
+      if (!salary) throw new ConflictException('No effective salary structure found for employee ' + employee.employeeCode);
       const basic = Number(salary.basicSalary);
       const hra = Number(salary.hra);
       const otherEarnings = Number(salary.otherEarnings);
