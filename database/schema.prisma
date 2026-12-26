@@ -215,6 +215,8 @@ model Employee {
   leaveDecisions LeaveRequest[] @relation("LeaveApprover")
   salaryStructures SalaryStructure[]
   payslips Payslip[]
+  loans EmployeeLoan[]
+  reimbursements Reimbursement[]
   documents EmployeeDocument[]
   assignedTasks Task[]
   performanceReviews PerformanceReview[] @relation("ReviewEmployee")
@@ -352,6 +354,7 @@ model PayrollRun {
   approvedAt       DateTime?
   paidAt           DateTime?
   payslips         Payslip[]
+  reimbursements   Reimbursement[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
