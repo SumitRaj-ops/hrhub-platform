@@ -80,6 +80,10 @@ export class EmployeeLifecycleService {
       const completed = await tx.employeeLifecycleCase.update({ where: { id: caseId }, data: { status: 'COMPLETED' }, include: { tasks: true, employee: true } });
       if (item.type === 'EXIT') {
         await tx.employee.update({ where: { id: item.employeeId }, data: { employmentStatus: 'EXITED', dateOfExit: item.effectiveDate ?? new Date() } });
+        if (item.employee.userId) {
+          await tx.user.update({ where: { id: item.employee.userId }, data: { status: 'DISABLED', tokenVersion: { increment: 1 } } });
+          await tx.refreshSession.updateMany({ where: { userId: item.employee.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+        }
       }
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: item.type + '_LIFECYCLE_COMPLETED', entityType: 'EmployeeLifecycleCase', entityId: caseId, metadata: { employeeCode: item.employee.employeeCode } } });
       return completed;
