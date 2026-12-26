@@ -184,6 +184,18 @@ export class AuthService {
     };
   }
 
+  async logoutWithRefreshToken(refreshToken: string, ipAddress?: string, userAgent?: string) {
+    if (!refreshToken || refreshToken.length > 256) return { success: true, message: 'Signed out successfully' };
+    const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
+    const session = await this.prisma.refreshSession.findUnique({ where: { tokenHash }, select: { userId: true } });
+    if (!session) return { success: true, message: 'Signed out successfully' };
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: session.userId }, data: { tokenVersion: { increment: 1 } } }),
+      this.prisma.refreshSession.updateMany({ where: { userId: session.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+      this.prisma.auditLog.create({ data: { actorUserId: session.userId, action: 'AUTH_LOGOUT', entityType: 'User', entityId: session.userId, ipAddress, userAgent } }),
+    ]);
+    return { success: true, message: 'Signed out successfully' };
+  }
   async logout(userId: string, ipAddress?: string, userAgent?: string) {
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } }),
