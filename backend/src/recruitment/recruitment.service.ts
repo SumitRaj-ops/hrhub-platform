@@ -1,5 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { CreateJobOpeningDto } from './dto/create-job-opening.dto';
@@ -11,7 +13,17 @@ const CANDIDATE_STAGES = ['APPLIED','SHORTLISTED','INTERVIEW','SELECTED','REJECT
 
 @Injectable()
 export class RecruitmentService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly s3?: S3Client;
+  private readonly bucket = process.env.NEON_STORAGE_BUCKET || 'hrhub-employee-documents';
+
+  constructor(private readonly prisma: PrismaService) {
+    const endpoint = process.env.NEON_STORAGE_ENDPOINT;
+    const accessKeyId = process.env.NEON_STORAGE_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.NEON_STORAGE_SECRET_ACCESS_KEY;
+    if (endpoint && accessKeyId && secretAccessKey) {
+      this.s3 = new S3Client({ endpoint, region: process.env.NEON_STORAGE_REGION || 'us-east-2', forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+    }
+  }
 
   listJobs(status?: string) {
     if (status && !JOB_STATUSES.includes(status)) throw new BadRequestException('Invalid job status');
@@ -80,6 +92,42 @@ export class RecruitmentService {
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'CANDIDATE_ADDED', entityType: 'Candidate', entityId: candidate.id } });
       return candidate;
     });
+  }
+
+
+  async uploadResume(id: string, file: { buffer: Buffer; size: number; mimetype: string }, actor: AuthenticatedUser) {
+    if (!this.s3) throw new ServiceUnavailableException('Private document storage is not configured on the API');
+    if (!file?.buffer || file.size <= 0 || file.buffer.length !== file.size) throw new BadRequestException('The uploaded file is empty or invalid');
+    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('Resume size must not exceed 5 MB');
+    const isPdf = file.mimetype === 'application/pdf' && file.buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    if (!isPdf) throw new BadRequestException('Only valid PDF resumes are allowed');
+    const candidate = await this.prisma.candidate.findUnique({ where: { id }, select: { id: true, resumeObjectKey: true } });
+    if (!candidate) throw new NotFoundException('Candidate not found');
+    const objectKey = 'recruitment/candidates/' + id + '/' + randomUUID() + '.pdf';
+    await this.s3.send(new PutObjectCommand({ Bucket: this.bucket, Key: objectKey, Body: file.buffer, ContentType: 'application/pdf', ContentLength: file.size, ServerSideEncryption: 'AES256' }));
+    try {
+      const updated = await this.prisma.$transaction(async tx => {
+        const row = await tx.candidate.update({ where: { id }, data: { resumeObjectKey: objectKey } });
+        await tx.candidateActivity.create({ data: { candidateId: id, actorUserId: actor.userId, action: 'RESUME_UPLOADED', note: 'PDF resume uploaded' } });
+        await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'CANDIDATE_RESUME_UPLOADED', entityType: 'Candidate', entityId: id, metadata: { sizeBytes: file.size, mimeType: 'application/pdf' } } });
+        return { id: row.id, resumeAvailable: true };
+      });
+      if (candidate.resumeObjectKey) await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: candidate.resumeObjectKey })).catch(() => undefined);
+      return updated;
+    } catch (error) {
+      await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey })).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async downloadResume(id: string) {
+    if (!this.s3) throw new ServiceUnavailableException('Private document storage is not configured on the API');
+    const candidate = await this.prisma.candidate.findUnique({ where: { id }, select: { id: true, resumeObjectKey: true } });
+    if (!candidate) throw new NotFoundException('Candidate not found');
+    if (!candidate.resumeObjectKey) throw new NotFoundException('No resume is attached to this candidate');
+    const result = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: candidate.resumeObjectKey }));
+    if (!result.Body) throw new NotFoundException('Resume file not found in storage');
+    return { body: result.Body };
   }
 
   async updateCandidateStage(id: string, dto: UpdateCandidateStageDto, actor: AuthenticatedUser) {
