@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { AuthenticatedUser, CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Permissions } from '../auth/decorators/permissions.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -18,6 +18,8 @@ export class AdvancedPayrollController{
  constructor(private readonly payroll:AdvancedPayrollService){}
  @Get('components') @Roles(...HR) @Permissions('payroll.component.read') components(){return this.payroll.listComponents();}
  @Post('components') @Roles('Super Admin','HR Admin','Accounts') @Permissions('payroll.component.manage') component(@Body() dto:CreateSalaryComponentDto,@CurrentUser() user:AuthenticatedUser){return this.payroll.createComponent(dto,user);}
+ @Get('employees/:employeeId/components') @Roles(...HR) @Permissions('payroll.component.read') structureComponents(@Param('employeeId',ParseUUIDPipe) employeeId:string){return this.payroll.getStructureComponents(employeeId);}
+ @Put('employees/:employeeId/components') @Roles('Super Admin','HR Admin','Accounts') @Permissions('payroll.component.manage') assignStructureComponents(@Param('employeeId',ParseUUIDPipe) employeeId:string,@Body() body:{items:Array<{componentId:string;amount:number}>},@CurrentUser() user:AuthenticatedUser){return this.payroll.assignStructureComponents(employeeId,body.items??[],user);}
  @Post('loans') @Permissions('payroll.loan.request') loan(@Body() dto:CreateLoanDto,@CurrentUser() user:AuthenticatedUser){return this.payroll.createLoan(dto,user);}
  @Get('loans') @Permissions('payroll.loan.read') loans(@CurrentUser() user:AuthenticatedUser){return this.payroll.listLoans(user);}
  @Patch('loans/:id/decision') @Roles('Super Admin','HR Admin','Accounts') @Permissions('payroll.loan.review') decideLoan(@Param('id',ParseUUIDPipe) id:string,@Body() dto:DecidePayrollRequestDto,@CurrentUser() user:AuthenticatedUser){return this.payroll.decideLoan(id,dto,user);}
