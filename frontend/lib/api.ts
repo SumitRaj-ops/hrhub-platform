@@ -61,6 +61,8 @@ export type Employee = {
   department?: {id:string;name:string;code:string}|null;
   designation?: {id:string;title:string;code:string}|null;
   manager?: {id:string;employeeCode:string;firstName:string;lastName?:string|null}|null;
+  shiftId?: string | null;
+  shift?: {id:string;name:string;code:string;startTime:string;endTime:string;isActive:boolean}|null;
 };
 export type LookupItem = {id:string;name?:string;title?:string;code:string;isActive?:boolean};
 export type EmployeeList = {items:Employee[];pagination:{page:number;limit:number;total:number;totalPages:number}};
