@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CheckInDto } from './dto/check-in.dto';
 import { CheckOutDto } from './dto/check-out.dto';
 import { CreateShiftDto } from './dto/create-shift.dto';
+import { UpdateShiftDto } from './dto/update-shift.dto';
 import { ListAttendanceDto } from './dto/list-attendance.dto';
 
 @Injectable()
@@ -187,6 +188,31 @@ export class AttendanceService {
       const shift = await this.prisma.shift.create({ data: dto });
       await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'SHIFT_CREATED', entityType: 'Shift', entityId: shift.id, metadata: { code: shift.code } } });
       return shift;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Shift code already exists');
+      }
+      throw error;
+    }
+  }
+
+  async updateShift(id: string, dto: UpdateShiftDto, actor: AuthenticatedUser) {
+    const existing = await this.prisma.shift.findUnique({ where: { id }, select: { id: true, code: true } });
+    if (!existing) throw new NotFoundException('Shift not found');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const shift = await tx.shift.update({ where: { id }, data: dto });
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.userId,
+            action: 'SHIFT_UPDATED',
+            entityType: 'Shift',
+            entityId: shift.id,
+            metadata: { code: shift.code, changedFields: Object.keys(dto) },
+          },
+        });
+        return shift;
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Shift code already exists');
