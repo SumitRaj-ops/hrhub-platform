@@ -17,7 +17,12 @@ export function AuthProvider({children}:{children:ReactNode}){
   if(!payload?.accessToken||!payload?.user) throw new Error("Unexpected authentication response");
   setToken(payload.accessToken);setUser(payload.user);
  }
- function logout(){setToken(null);setUser(null);}
+ async function logout(){
+  const currentToken=token;
+  try {
+   if(currentToken) await fetch(`${API_BASE_URL}/auth/logout`,{method:"POST",headers:{Authorization:`Bearer ${currentToken}`},cache:"no-store"});
+  } finally { setToken(null);setUser(null); }
+ }
  return <AuthContext.Provider value={{token,user,login,logout}}>{children}</AuthContext.Provider>;
 }
 export function useAuth(){const value=useContext(AuthContext);if(!value)throw new Error("useAuth must be used inside AuthProvider");return value;}
