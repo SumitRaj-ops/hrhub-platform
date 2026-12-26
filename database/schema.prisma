@@ -211,6 +211,7 @@ model Employee {
   overtimeRequests OvertimeRequest[]
   compOffCredits CompOffCredit[]
   leaveRequests LeaveRequest[] @relation("LeaveApplicant")
+  leaveBalances LeaveBalance[]
   leaveDecisions LeaveRequest[] @relation("LeaveApprover")
   salaryStructures SalaryStructure[]
   payslips Payslip[]
@@ -847,4 +848,43 @@ model CompOffCredit {
   overtimeRequest OvertimeRequest @relation(fields: [overtimeRequestId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   @@index([employeeId, status, expiresAt])
+}
+
+
+model LeavePolicy {
+  id String @id @default(uuid()) @db.Uuid
+  leaveType LeaveType @unique
+  annualEntitlement Float @default(0)
+  accrualMethod String @default("MONTHLY")
+  carryForwardLimit Float @default(0)
+  includeWeeklyOffs Boolean @default(false)
+  includeHolidays Boolean @default(false)
+  allowNegativeBalance Boolean @default(false)
+  requiresApproval Boolean @default(true)
+  isActive Boolean @default(true)
+  updatedAt DateTime @updatedAt
+  @@index([isActive])
+}
+
+model LeaveCalendarSettings {
+  id String @id @default("default")
+  weeklyOffDays Int[] @default([0,6])
+  updatedAt DateTime @updatedAt
+}
+
+model LeaveBalance {
+  id String @id @default(uuid()) @db.Uuid
+  employeeId String @db.Uuid
+  leaveType LeaveType
+  year Int
+  openingBalance Float @default(0)
+  accrued Float @default(0)
+  used Float @default(0)
+  adjustments Float @default(0)
+  carriedForward Float @default(0)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([employeeId, leaveType, year])
+  @@index([year, leaveType])
 }
