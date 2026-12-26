@@ -23,6 +23,41 @@ export class LeaveService {
     return employee;
   }
 
+  private async countLeaveDays(start: Date, end: Date, leaveType: string) {
+    const [policy, calendar, holidays] = await Promise.all([
+      this.prisma.leavePolicy.findUnique({ where: { leaveType: leaveType as any } }),
+      this.prisma.leaveCalendarSettings.upsert({ where: { id: 'default' }, create: { id: 'default' }, update: {} }),
+      this.prisma.holiday.findMany({ where: { holidayDate: { gte: start, lte: end }, isOptional: false }, select: { holidayDate: true } }),
+    ]);
+    const weeklyOffs = new Set(calendar.weeklyOffDays);
+    const holidayKeys = new Set(holidays.map((h) => h.holidayDate.toISOString().slice(0,10)));
+    let days = 0;
+    for (let cursor = new Date(start); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      const isWeeklyOff = weeklyOffs.has(cursor.getUTCDay());
+      const isHoliday = holidayKeys.has(cursor.toISOString().slice(0,10));
+      if ((policy?.includeWeeklyOffs || !isWeeklyOff) && (policy?.includeHolidays || !isHoliday)) days += 1;
+    }
+    return { days, policy };
+  }
+
+  private async availableLeaveBalance(employeeId: string, leaveType: string, policy: any) {
+    const year = new Date().getUTCFullYear();
+    const previous = await this.prisma.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId, leaveType: leaveType as any, year: year - 1 } } });
+    const previousPolicy = await this.prisma.leavePolicy.findUnique({ where: { leaveType: leaveType as any } });
+    const carry = Math.min(Math.max(0, (previous?.openingBalance ?? 0) + (previous?.carriedForward ?? 0) + (previous?.accrued ?? 0) + (previous?.adjustments ?? 0) - (previous?.used ?? 0)), previousPolicy?.carryForwardLimit ?? 0);
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { dateOfJoining: true } });
+    const monthCount = employee?.dateOfJoining && employee.dateOfJoining.getUTCFullYear() === year
+      ? Math.max(0, new Date().getUTCMonth() - employee.dateOfJoining.getUTCMonth() + 1)
+      : new Date().getUTCMonth() + 1;
+    const accrued = policy.accrualMethod === 'ANNUAL' ? (monthCount >= 12 ? policy.annualEntitlement : 0) : policy.annualEntitlement * monthCount / 12;
+    const row = await this.prisma.leaveBalance.upsert({
+      where: { employeeId_leaveType_year: { employeeId, leaveType: leaveType as any, year } },
+      create: { employeeId, leaveType: leaveType as any, year, carriedForward: carry, accrued },
+      update: { accrued },
+    });
+    return row.openingBalance + row.carriedForward + row.accrued + row.adjustments - row.used;
+  }
+
   async apply(dto: ApplyLeaveDto, actor: AuthenticatedUser) {
     const employee = await this.employeeFor(actor.userId);
     const startDate = this.dateOnly(dto.startDate);
@@ -34,8 +69,16 @@ export class LeaveService {
     if (startDate < today) throw new BadRequestException('Leave cannot start in the past');
     const isHalfDay = dto.isHalfDay === true;
     if (isHalfDay && startDate.getTime() !== endDate.getTime()) throw new BadRequestException('Half-day leave must be for a single date');
-    const totalDays = isHalfDay ? 0.5 : Math.floor((endDate.getTime() - startDate.getTime()) / 86400000) + 1;
-    if (totalDays > 90) throw new BadRequestException('A single leave request cannot exceed 90 calendar days');
+    const counted = await this.countLeaveDays(startDate, endDate, dto.leaveType);
+    const totalDays = isHalfDay ? 0.5 : counted.days;
+    if (totalDays <= 0) throw new BadRequestException('Selected dates contain only weekly offs or holidays');
+    if (totalDays > 90) throw new BadRequestException('A single leave request cannot exceed 90 working days');
+    if (dto.leaveType !== 'UNPAID' && counted.policy?.isActive) {
+      const available = await this.availableLeaveBalance(employee.id, dto.leaveType, counted.policy);
+      if (!counted.policy.allowNegativeBalance && available < totalDays) {
+        throw new BadRequestException(`Insufficient ${dto.leaveType} balance. Available: ${available.toFixed(2)} day(s).`);
+      }
+    }
 
     const overlapping = await this.prisma.leaveRequest.findFirst({
       where: {
@@ -89,6 +132,20 @@ export class LeaveService {
     return this.prisma.$transaction(async (tx) => {
       const changed = await tx.leaveRequest.updateMany({ where: { id, employeeId: employee.id, status: LeaveStatus.PENDING }, data: { status: LeaveStatus.CANCELLED } });
       if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
+      if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID') {
+        const policy = await tx.leavePolicy.findUnique({ where: { leaveType: request.leaveType } });
+        if (policy?.isActive) {
+          const year = request.startDate.getUTCFullYear();
+          const balance = await tx.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } } });
+          const available = (balance?.openingBalance ?? 0) + (balance?.carriedForward ?? 0) + (balance?.accrued ?? 0) + (balance?.adjustments ?? 0) - (balance?.used ?? 0);
+          if (!policy.allowNegativeBalance && available < request.totalDays) throw new BadRequestException('Insufficient leave balance at approval time');
+          await tx.leaveBalance.upsert({
+            where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } },
+            create: { employeeId: request.employeeId, leaveType: request.leaveType, year, used: request.totalDays },
+            update: { used: { increment: request.totalDays } },
+          });
+        }
+      }
       const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'LEAVE_CANCELLED', entityType: 'LeaveRequest', entityId: id } });
       if (employee.managerId) {
