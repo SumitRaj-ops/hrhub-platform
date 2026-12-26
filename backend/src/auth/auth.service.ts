@@ -2,12 +2,11 @@ import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@n
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
-type LoginAttempt = { failures: number; windowStartedAt: number; blockedUntil: number };
 @Injectable()
 export class AuthService {
-  private readonly loginAttempts = new Map<string, LoginAttempt>();
   private readonly maxLoginFailures = 5;
   private readonly loginWindowMs = 15 * 60 * 1000;
   private readonly loginBlockMs = 15 * 60 * 1000;
@@ -19,38 +18,46 @@ export class AuthService {
   ) {}
 
   private attemptKey(email: string, ipAddress?: string) {
-    return (ipAddress || 'unknown-ip') + ':' + email.toLowerCase().trim();
+    return createHash('sha256').update((ipAddress || 'unknown-ip') + ':' + email.toLowerCase().trim()).digest('hex');
   }
 
-  private checkLoginLimit(key: string) {
-    const now = Date.now();
-    const attempt = this.loginAttempts.get(key);
-    if (attempt?.blockedUntil && attempt.blockedUntil > now) {
+  private async checkLoginLimit(key: string) {
+    const attempt = await this.prisma.loginAttempt.findUnique({ where: { keyHash: key } });
+    if (attempt?.blockedUntil && attempt.blockedUntil.getTime() > Date.now()) {
       throw new HttpException('Too many sign-in attempts. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
     }
-    if (this.loginAttempts.size > 10000) {
-      for (const [storedKey, value] of this.loginAttempts) {
-        if (value.blockedUntil < now && now - value.windowStartedAt > this.loginWindowMs) this.loginAttempts.delete(storedKey);
-        if (this.loginAttempts.size <= 8000) break;
-      }
-    }
   }
 
-  private recordFailedLogin(key: string) {
-    const now = Date.now();
-    const current = this.loginAttempts.get(key);
-    const attempt = !current || now - current.windowStartedAt > this.loginWindowMs
-      ? { failures: 0, windowStartedAt: now, blockedUntil: 0 }
-      : current;
-    attempt.failures += 1;
-    if (attempt.failures >= this.maxLoginFailures) attempt.blockedUntil = now + this.loginBlockMs;
-    this.loginAttempts.set(key, attempt);
+  private async recordFailedLogin(key: string) {
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - this.loginWindowMs);
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.loginAttempt.findUnique({ where: { keyHash: key } });
+      if (!current || current.windowStartedAt < cutoff) {
+        await tx.loginAttempt.upsert({
+          where: { keyHash: key },
+          create: { keyHash: key, failures: 1, windowStartedAt: now },
+          update: { failures: 1, windowStartedAt: now, blockedUntil: null },
+        });
+        return;
+      }
+      const updated = await tx.loginAttempt.update({
+        where: { keyHash: key },
+        data: { failures: { increment: 1 } },
+      });
+      if (updated.failures >= this.maxLoginFailures) {
+        await tx.loginAttempt.update({
+          where: { keyHash: key },
+          data: { blockedUntil: new Date(now.getTime() + this.loginBlockMs) },
+        });
+      }
+    });
   }
 
   async login(email: string, password: string, ipAddress?: string, userAgent?: string) {
     const normalizedEmail = email.toLowerCase().trim();
     const key = this.attemptKey(normalizedEmail, ipAddress);
-    this.checkLoginLimit(key);
+    await this.checkLoginLimit(key);
 
     const user = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
@@ -58,7 +65,7 @@ export class AuthService {
     });
 
     if (!user || user.status !== 'ACTIVE') {
-      this.recordFailedLogin(key);
+      await this.recordFailedLogin(key);
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -67,7 +74,7 @@ export class AuthService {
       this.recordFailedLogin(key);
       throw new UnauthorizedException('Invalid email or password');
     }
-    this.loginAttempts.delete(key);
+    await this.prisma.loginAttempt.deleteMany({ where: { keyHash: key } });
 
     const roles = user.userRoles.map((item) => item.role.name);
     const accessToken = await this.jwt.signAsync({
