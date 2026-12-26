@@ -52,6 +52,30 @@ export class PayrollService {
     });
     if (!employees.length) throw new ConflictException('No active employees have an effective salary structure for this period');
 
+    // Attendance is captured as a transparent payslip summary only. It does not
+    // automatically reduce salary because work calendars and unpaid-day policy
+    // have not yet been configured and approved.
+    const periodStart = new Date(Date.UTC(dto.year, dto.month - 1, 1));
+    const attendanceRecords = await this.prisma.attendance.findMany({
+      where: {
+        employeeId: { in: employees.map((employee) => employee.id) },
+        workDate: { gte: periodStart, lte: periodEnd },
+      },
+      select: { employeeId: true, status: true },
+    });
+    const attendanceByEmployee = new Map<string, { attendanceDays: number; presentDays: number; lateDays: number; halfDays: number; absentDays: number }>();
+    for (const record of attendanceRecords) {
+      const summary = attendanceByEmployee.get(record.employeeId) ?? {
+        attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
+      };
+      summary.attendanceDays += 1;
+      if (record.status === 'PRESENT') summary.presentDays += 1;
+      if (record.status === 'LATE') summary.lateDays += 1;
+      if (record.status === 'HALF_DAY') summary.halfDays += 1;
+      if (record.status === 'ABSENT') summary.absentDays += 1;
+      attendanceByEmployee.set(record.employeeId, summary);
+    }
+
     const rows = employees.map((employee) => {
       const salary = employee.salaryStructure!;
       const basic = Number(salary.basicSalary);
@@ -64,7 +88,10 @@ export class PayrollService {
       const deductions = pf + esi + otherDeductions;
       const net = gross - deductions;
       if (net < 0) throw new ConflictException(`Deductions exceed gross salary for employee ${employee.employeeCode}`);
-      return { employeeId: employee.id, basic, hra, otherEarnings, gross, pf, esi, otherDeductions, deductions, net };
+      const attendance = attendanceByEmployee.get(employee.id) ?? {
+        attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
+      };
+      return { employeeId: employee.id, basic, hra, otherEarnings, gross, pf, esi, otherDeductions, deductions, net, ...attendance };
     });
     const round = (value: number) => new Prisma.Decimal(value.toFixed(2));
     try {
@@ -82,6 +109,8 @@ export class PayrollService {
               basicSalary: round(row.basic), hra: round(row.hra), otherEarnings: round(row.otherEarnings),
               grossSalary: round(row.gross), pfDeduction: round(row.pf), esiDeduction: round(row.esi),
               otherDeductions: round(row.otherDeductions), totalDeductions: round(row.deductions), netSalary: round(row.net),
+              attendanceDays: row.attendanceDays, presentDays: row.presentDays, lateDays: row.lateDays,
+              halfDays: row.halfDays, absentDays: row.absentDays,
             })) },
           },
           include: { _count: { select: { payslips: true } } },
