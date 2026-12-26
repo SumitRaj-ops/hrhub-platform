@@ -29,7 +29,7 @@ export class AttendanceService {
   }
 
   private async employeeFor(userId: string) {
-    const employee = await this.prisma.employee.findUnique({ where: { userId }, select: { id: true, employeeCode: true } });
+    const employee = await this.prisma.employee.findUnique({ where: { userId }, select: { id: true, employeeCode: true, managerId: true } });
     if (!employee) throw new NotFoundException('Employee profile is not linked to this account');
     return employee;
   }
@@ -71,6 +71,20 @@ export class AttendanceService {
         await tx.auditLog.create({
           data: { actorUserId: actor.userId, action: 'ATTENDANCE_CHECK_IN', entityType: 'Attendance', entityId: record.id, ipAddress: ip, userAgent, metadata: { source: dto.source, employeeCode: employee.employeeCode } },
         });
+        if (status === 'LATE' && employee.managerId) {
+          const manager = await tx.employee.findUnique({ where: { id: employee.managerId }, select: { userId: true } });
+          if (manager?.userId && manager.userId !== actor.userId) {
+            await tx.notification.create({
+              data: {
+                userId: manager.userId,
+                title: 'Late attendance check-in',
+                message: employee.employeeCode + ' checked in after the shift grace period.',
+                type: 'ATTENDANCE',
+                link: '/attendance',
+              },
+            });
+          }
+        }
         return record;
       });
     } catch (error) {
