@@ -5,7 +5,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { apiRequest } from "../../lib/api";
 import { useAuth } from "../../context/auth-context";
 
-type LeaveRequest = { id:string; leaveType:string; startDate:string; endDate:string; totalDays:number; reason:string; status:string; decisionNote?:string|null; createdAt:string; employee?:{employeeCode:string;firstName:string;lastName?:string|null;department?:{name:string}|null} };
+type LeaveRequest = { id:string; leaveType:string; isHalfDay?:boolean; startDate:string; endDate:string; totalDays:number; reason:string; status:string; decisionNote?:string|null; createdAt:string; employee?:{employeeCode:string;firstName:string;lastName?:string|null;department?:{name:string}|null} };
 type Holiday = { id:string; name:string; holidayDate:string; isOptional:boolean; description?:string|null };
 const HR_ROLES = ["Super Admin","HR Admin","HR Executive","Department Manager","Field Supervisor"];
 const HR_ADMIN = ["Super Admin","HR Admin","HR Executive"];
@@ -25,6 +25,7 @@ export default function LeavePage() {
   const [start,setStart] = useState(today());
   const [end,setEnd] = useState(today());
   const [reason,setReason] = useState("");
+  const [halfDay,setHalfDay] = useState(false);
   const [note,setNote] = useState("");
   const [holidayName,setHolidayName] = useState("");
   const [holidayDate,setHolidayDate] = useState(today());
@@ -49,8 +50,8 @@ export default function LeavePage() {
     e.preventDefault(); if(!token) return;
     setBusy(true);setError("");setMessage("");
     try {
-      await apiRequest("/leave/requests",token,{method:"POST",body:JSON.stringify({leaveType:type,startDate:start,endDate:end,reason})});
-      setReason("");setMessage("Leave request submit ho gayi.");await load();
+      await apiRequest("/leave/requests",token,{method:"POST",body:JSON.stringify({leaveType:type,startDate:start,endDate:halfDay?start:end,isHalfDay:halfDay,reason})});
+      setReason("");setHalfDay(false);setEnd(start);setMessage("Leave request submit ho gayi.");await load();
     } catch(e) {setError((e as {message?:string}).message || "Leave submit nahi hui.");}
     finally {setBusy(false);}
   }
@@ -77,23 +78,23 @@ export default function LeavePage() {
       <header className="top-header"><div><span className="overline">TIME OFF MANAGEMENT</span><h1>Leave & Holidays</h1></div><Link href="/dashboard" className="back-link">← Dashboard</Link></header>
       {message&&<p className="employee-form-message">{message}</p>}{error&&<p className="api-error" role="alert">{error}</p>}
       <section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
-        <h2>Apply for leave</h2><p>Dates inclusive calendar days ke hisaab se count hongi. Reason kam se kam 5 characters ka hona chahiye.</p>
+        <h2>Apply for leave</h2><p>Dates inclusive calendar days ke hisaab se count hongi. Half-day sirf ek date ke liye hai. Reason kam se kam 5 characters ka hona chahiye.</p>
         <form onSubmit={submit} className="employee-form-grid">
           <label>Leave type<select value={type} onChange={e=>setType(e.target.value)}>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
           <label>From date<input type="date" min={today()} value={start} onChange={e=>{setStart(e.target.value);if(end<e.target.value)setEnd(e.target.value);}} required /></label>
-          <label>To date<input type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)} required /></label>
+          <label>To date<input type="date" min={start} value={halfDay?start:end} disabled={halfDay} onChange={e=>setEnd(e.target.value)} required /></label><label style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={halfDay} onChange={e=>{setHalfDay(e.target.checked);if(e.target.checked)setEnd(start);}}/> Half-day leave (0.5 day)</label>
           <label className="full-width">Reason<textarea minLength={5} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Leave lene ka reason likhein..." required /></label>
           <button className="employee-primary" disabled={busy}> {busy?"Please wait…":"Submit leave request"} </button>
         </form>
       </section>
       <section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
         <h2>My leave requests</h2>
-        {items.length===0?<p>Abhi koi leave request nahi hai.</p>:<div className="employee-live-list">{items.map(x=><div className="employee-live-row" key={x.id}><span><b>{x.leaveType} · {dateLabel(x.startDate)} – {dateLabel(x.endDate)}</b><small>{x.totalDays} calendar day(s) · {x.reason}</small>{x.decisionNote&&<small>Note: {x.decisionNote}</small>}</span><span><b>{x.status}</b><small>{dateLabel(x.createdAt)}</small>{x.status==="PENDING"&&<button className="logout-link" disabled={busy} onClick={()=>void cancel(x.id)}>Cancel request</button>}</span></div>)}</div>}
+        {items.length===0?<p>Abhi koi leave request nahi hai.</p>:<div className="employee-live-list">{items.map(x=><div className="employee-live-row" key={x.id}><span><b>{x.leaveType} · {dateLabel(x.startDate)} – {dateLabel(x.endDate)}</b><small>{x.totalDays} day(s){x.isHalfDay?" · Half-day":""} · {x.reason}</small>{x.decisionNote&&<small>Note: {x.decisionNote}</small>}</span><span><b>{x.status}</b><small>{dateLabel(x.createdAt)}</small>{x.status==="PENDING"&&<button className="logout-link" disabled={busy} onClick={()=>void cancel(x.id)}>Cancel request</button>}</span></div>)}</div>}
       </section>
       {canReview&&<section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
         <h2>Pending approvals</h2>
         <label>Decision note (optional)<input value={note} maxLength={500} onChange={e=>setNote(e.target.value)} placeholder="Approval / rejection note" /></label>
-        {pending.length===0?<p>Koi pending leave request nahi hai.</p>:<div className="employee-live-list">{pending.map(x=><div className="employee-live-row" key={x.id}><span><b>{x.employee?.firstName} {x.employee?.lastName||""} · {x.employee?.employeeCode}</b><small>{x.employee?.department?.name||"—"} · {x.leaveType}</small><small>{dateLabel(x.startDate)} – {dateLabel(x.endDate)} · {x.totalDays} day(s)</small><small>{x.reason}</small></span><span><button className="employee-primary" disabled={busy} onClick={()=>void decide(x.id,"APPROVED")}>Approve</button><button className="logout-link" disabled={busy} onClick={()=>void decide(x.id,"REJECTED")}>Reject</button></span></div>)}</div>}
+        {pending.length===0?<p>Koi pending leave request nahi hai.</p>:<div className="employee-live-list">{pending.map(x=><div className="employee-live-row" key={x.id}><span><b>{x.employee?.firstName} {x.employee?.lastName||""} · {x.employee?.employeeCode}</b><small>{x.employee?.department?.name||"—"} · {x.leaveType}</small><small>{dateLabel(x.startDate)} – {dateLabel(x.endDate)} · {x.totalDays} day(s){x.isHalfDay?" · Half-day":""}</small><small>{x.reason}</small></span><span><button className="employee-primary" disabled={busy} onClick={()=>void decide(x.id,"APPROVED")}>Approve</button><button className="logout-link" disabled={busy} onClick={()=>void decide(x.id,"REJECTED")}>Reject</button></span></div>)}</div>}
       </section>}
       <section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
         <h2>Holiday calendar</h2>
