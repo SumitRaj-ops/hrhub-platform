@@ -56,3 +56,21 @@
 .attendance-actions select{min-height:40px;border:1px solid #e1e7f0;border-radius:7px;padding:8px 10px;background:#fff;font-size:11px;color:#25334d}
 .attendance-actions button:disabled{opacity:.6;cursor:wait}
 @media(max-width:620px){.attendance-card{padding:15px}.attendance-times{gap:7px}.attendance-times div{padding:11px 8px}.attendance-times strong{font-size:16px}.attendance-actions{align-items:stretch;flex-direction:column}.attendance-actions select,.attendance-actions button{width:100%}}
+
+
+/* Advanced payroll screens */
+.payroll-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 22px;border-bottom:1px solid var(--border,#e5e7eb);padding-bottom:10px}
+.payroll-tab{border:1px solid var(--border,#d9dee8);background:var(--surface,#fff);color:inherit;border-radius:9px;padding:10px 14px;font:inherit;cursor:pointer}
+.payroll-tab.active{background:#172554;color:#fff;border-color:#172554}
+.payroll-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:16px}
+.payroll-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.payroll-form input,.payroll-form select,.payroll-form textarea{width:100%;border:1px solid var(--border,#d9dee8);border-radius:8px;padding:10px 12px;background:var(--surface,#fff);color:inherit;font:inherit;min-height:42px}
+.payroll-form textarea{min-height:82px;resize:vertical}
+.payroll-form input[type=checkbox]{width:auto;min-height:0}
+.payroll-form label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.employee-secondary{border:1px solid var(--border,#d9dee8);background:transparent;color:inherit;border-radius:8px;padding:10px 14px;margin:6px 8px 6px 0;cursor:pointer}
+.workflow-card{margin:10px 0;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:10px}
+.workflow-card h3{margin:0 0 8px}.workflow-card p{margin:5px 0}
+.payroll-note{padding:16px;border:1px solid var(--border,#e5e7eb);border-radius:10px;margin:14px 0;background:var(--surface,#fff)}
+.payroll-note p{margin:6px 0 0}
+@media print{.sidebar,.top-header,.payroll-tabs,.no-print,.page-footer{display:none!important}.app-shell{display:block!important}.main-area{padding:0!important}.payslip-print{break-inside:avoid;border:0!important;box-shadow:none!important}.payslip-print:not(:first-of-type){break-before:page}}
