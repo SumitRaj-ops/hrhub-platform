@@ -45,7 +45,7 @@ The project is **not yet certified as production-ready**. A complete end-to-end 
 
 Role/permission checks, password hashing, server-side validation, audit logs, private document/receipt storage and database-backed login throttling are implemented. These controls still require a full security and operational review.
 
-## Final acceptance checklist
+## Operations\n\n- Backup and restore procedure: [docs/backup-restore.md](docs/backup-restore.md).\n\n## Final acceptance checklist
 
 - [ ] Run end-to-end tests for every module and role.
 - [ ] Verify all navigation, forms, uploads/downloads, approvals and error states on mobile and desktop.
