@@ -15,6 +15,7 @@ import { TasksModule } from './tasks/tasks.module';
 import { PerformanceModule } from './performance/performance.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { AssetsModule } from './assets/assets.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { AssetsModule } from './assets/assets.module';
     PerformanceModule,
     ExpensesModule,
     AssetsModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
 })
