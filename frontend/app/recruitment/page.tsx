@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { apiRequest } from "../../lib/api";
+import { apiRequest, API_BASE_URL } from "../../lib/api";
 import { useAuth } from "../../context/auth-context";
 
 type Job = { id:string; title:string; jobCode:string; status:string; employmentType:string; location?:string|null; department?:{name:string}|null; _count?:{candidates:number} };
-type Candidate = { id:string; firstName:string; lastName?:string|null; email?:string|null; phone?:string|null; stage:string; source?:string|null };
+type Candidate = { id:string; firstName:string; lastName?:string|null; email?:string|null; phone?:string|null; stage:string; source?:string|null; resumeObjectKey?:string|null };
 const JOB_STATES = ["DRAFT","OPEN","ON_HOLD","CLOSED","CANCELLED"];
 const STAGES = ["APPLIED","SHORTLISTED","INTERVIEW","SELECTED","REJECTED","WITHDRAWN"];
 
@@ -52,6 +52,32 @@ export default function RecruitmentPage() {
     try{await apiRequest<Candidate>(`/recruitment/jobs/${selected.id}/candidates`,token,{method:"POST",body:JSON.stringify(candidateForm)});setNotice("Candidate add ho gaya.");setShowCandidate(false);setCandidateForm({firstName:"",lastName:"",email:"",phone:"",source:""});await loadCandidates(selected);}
     catch(err){setError((err as {message?:string}).message||"Candidate add nahi hua.");}finally{setBusy(false);}
   }
+
+  async function uploadResume(candidate:Candidate,file?:File){
+    if(!token||!file)return;
+    if(file.type!=="application/pdf"){setError("Sirf PDF resume upload karein.");return;}
+    if(file.size>5*1024*1024){setError("Resume 5 MB se chhota hona chahiye.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const form=new FormData();form.append("file",file);
+      const response=await fetch(API_BASE_URL+`/recruitment/candidates/${candidate.id}/resume`,{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+      const payload=await response.json().catch(()=>null);
+      if(!response.ok)throw new Error(typeof payload?.message==="string"?payload.message:"Resume upload nahi hua.");
+      setNotice("Candidate ka resume securely upload ho gaya.");
+      if(selected)await loadCandidates(selected);
+    }catch(e){setError((e as Error).message||"Resume upload nahi hua.");}
+    finally{setBusy(false);}
+  }
+  async function downloadResume(candidate:Candidate){
+    if(!token)return;setBusy(true);setError("");
+    try{
+      const response=await fetch(API_BASE_URL+`/recruitment/candidates/${candidate.id}/resume`,{headers:{Authorization:"Bearer "+token}});
+      if(!response.ok){const payload=await response.json().catch(()=>null);throw new Error(typeof payload?.message==="string"?payload.message:"Resume download nahi hua.");}
+      const blob=await response.blob();const url=URL.createObjectURL(blob);const anchor=document.createElement("a");anchor.href=url;anchor.download="candidate-resume.pdf";document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+    }catch(e){setError((e as Error).message||"Resume download nahi hua.");}
+    finally{setBusy(false);}
+  }
+
   async function changeStage(candidate:Candidate,stage:string){
     if(!token)return;setBusy(true);setError("");setNotice("");
     try{await apiRequest<Candidate>(`/recruitment/candidates/${candidate.id}/stage`,token,{method:"PATCH",body:JSON.stringify({stage})});setNotice("Candidate stage update ho gaya.");if(selected)await loadCandidates(selected);}
@@ -88,9 +114,9 @@ export default function RecruitmentPage() {
         {showCandidate&&<form onSubmit={addCandidate} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10,margin:"14px 0",padding:12,background:"#f7f8fb",borderRadius:10}}>
           <label>First name<input required style={field} value={candidateForm.firstName} onChange={e=>setCandidateForm({...candidateForm,firstName:e.target.value})}/></label><label>Last name<input style={field} value={candidateForm.lastName} onChange={e=>setCandidateForm({...candidateForm,lastName:e.target.value})}/></label><label>Email<input type="email" style={field} value={candidateForm.email} onChange={e=>setCandidateForm({...candidateForm,email:e.target.value})}/></label><label>Phone<input style={field} value={candidateForm.phone} onChange={e=>setCandidateForm({...candidateForm,phone:e.target.value})}/></label><label>Source<input placeholder="Referral, website…" style={field} value={candidateForm.source} onChange={e=>setCandidateForm({...candidateForm,source:e.target.value})}/></label><div style={{display:"flex",gap:8,alignItems:"end"}}><button disabled={busy} style={primary}>Save candidate</button><button type="button" onClick={()=>setShowCandidate(false)} style={{...primary,background:"#eef1f7",color:"#263044"}}>Cancel</button></div>
         </form>}
-        {candidates.length===0?<p style={{color:"#667085"}}>Is vacancy ke liye abhi candidates nahi hain.</p>:<div style={{display:"grid",gap:8,marginTop:12}}>{candidates.map(c=><div key={c.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",padding:11,border:"1px solid #e7eaf1",borderRadius:9}}><div><b>{c.firstName} {c.lastName||""}</b><div style={{fontSize:12,color:"#687386"}}>{c.email||"No email"} · {c.phone||"No phone"} · {c.source||"Source not set"}</div></div><select aria-label={`Hiring stage for ${c.firstName}`} disabled={busy} value={c.stage} onChange={e=>void changeStage(c,e.target.value)} style={{...field,width:"auto",margin:0}}>{STAGES.map(s=><option key={s} value={s}>{s}</option>)}</select></div>)}</div>}
+        {candidates.length===0?<p style={{color:"#667085"}}>Is vacancy ke liye abhi candidates nahi hain.</p>:<div style={{display:"grid",gap:8,marginTop:12}}>{candidates.map(c=><div key={c.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",padding:11,border:"1px solid #e7eaf1",borderRadius:9}}><div style={{minWidth:180,flex:"1 1 180px"}}><b>{c.firstName} {c.lastName||""}</b><div style={{fontSize:12,color:"#687386"}}>{c.email||"No email"} · {c.phone||"No phone"} · {c.source||"Source not set"}</div><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>{c.resumeObjectKey?<button type="button" disabled={busy} onClick={()=>void downloadResume(c)} style={{...primary,padding:"6px 10px"}}>Download resume</button>:<span style={{fontSize:12,color:"#687386"}}>No resume attached</span>}<label style={{fontSize:12,color:"#263b80",cursor:"pointer"}}> {c.resumeObjectKey?"Replace PDF":"Upload PDF"} <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{const file=e.target.files?.[0];void uploadResume(c,file);e.currentTarget.value="";}} style={{display:"block",maxWidth:190,fontSize:12,marginTop:4}}/></label></div></div><select aria-label={`Hiring stage for ${c.firstName}`} disabled={busy} value={c.stage} onChange={e=>void changeStage(c,e.target.value)} style={{...field,width:"auto",margin:0}}>{STAGES.map(s=><option key={s} value={s}>{s}</option>)}</select></div>)}</div>}
       </section>}
-      <footer className="page-footer">HR Hub Services · Recruitment management · Candidate resume upload abhi available nahi hai.</footer>
+      <footer className="page-footer">HR Hub Services · Recruitment management · Candidate resumes: private PDF upload/download</footer>
     </section>
   </main>;
 }
