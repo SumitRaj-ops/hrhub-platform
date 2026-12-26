@@ -20,7 +20,7 @@ export default function TrainingPage(){
  useEffect(()=>{void load();},[load]);
  async function loadReports(){if(!token)return;setBusy(true);setError("");try{setReports(await apiRequest<TrainingReport[]>("/training/reports",token));setShowReports(true);}catch(e){setError((e as {message?:string}).message||"Training report load nahi hua.");}finally{setBusy(false);}}
  async function createCourse(e:FormEvent){e.preventDefault();if(!token)return;setBusy(true);setError("");setNotice("");try{
-  const lessons=form.lessons.split("\\n").map(x=>x.trim()).filter(Boolean).map(title=>({title}));
+  const lessons=form.lessons.split("\n").map(x=>x.trim()).filter(Boolean).map(title=>({title}));
   const questions=quizQuestion.trim()?[{question:quizQuestion.trim(),options:quizOptions.split(",").map(x=>x.trim()).filter(Boolean),correctIndex:Number(correctIndex)}]:[];
   await apiRequest("/training/courses",token,{method:"POST",body:JSON.stringify({...form,lessons,questions})});
   setForm({title:"",description:"",category:"",lessons:""});setQuizQuestion("");setShowForm(false);setNotice("Training course create ho gaya.");await load();
