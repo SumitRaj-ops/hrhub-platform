@@ -36,14 +36,14 @@ export default function PayrollPage(){
  const isManager=Boolean((user as any)?.roles?.some((r:string)=>["Super Admin","HR Admin","HR Executive","Accounts"].includes(r)));
  const load=useCallback(async()=>{
   if(!token){setLoading(false);return;} setLoading(true);setError("");
-  const jobs=[apiRequest<Payslip[]>("/payroll/payslips/me",token),apiRequest<RequestRow[]>("/payroll/loans",token),apiRequest<RequestRow[]>("/payroll/reimbursements",token)];
-  if(isManager){jobs.push(apiRequest<ComponentRow[]>("/payroll/components",token) as any,apiRequest<Statutory[]>("/payroll/statutory-config",token) as any);}
+  const jobs: Promise<unknown>[]=[apiRequest<Payslip[]>("/payroll/payslips/me",token),apiRequest<RequestRow[]>("/payroll/loans",token),apiRequest<RequestRow[]>("/payroll/reimbursements",token)];
+  if(isManager){jobs.push(apiRequest<ComponentRow[]>("/payroll/components",token),apiRequest<Statutory[]>("/payroll/statutory-config",token));}
   const results=await Promise.allSettled(jobs);
-  if(results[0].status==="fulfilled")setPayslips(results[0].value as Payslip[]);else setError(errorText(results[0].reason));
-  if(results[1].status==="fulfilled")setLoans(results[1].value as RequestRow[]);
-  if(results[2].status==="fulfilled")setClaims(results[2].value as RequestRow[]);
-  if(isManager&&results[3]?.status==="fulfilled")setComponents(results[3].value as ComponentRow[]);
-  if(isManager&&results[4]?.status==="fulfilled")setStatutory(results[4].value as Statutory[]);
+  if(results[0].status==="fulfilled")setPayslips(results[0].value as unknown as Payslip[]);else setError(errorText(results[0].reason));
+  if(results[1].status==="fulfilled")setLoans(results[1].value as unknown as RequestRow[]);
+  if(results[2].status==="fulfilled")setClaims(results[2].value as unknown as RequestRow[]);
+  if(isManager&&results[3]?.status==="fulfilled")setComponents(results[3].value as unknown as ComponentRow[]);
+  if(isManager&&results[4]?.status==="fulfilled")setStatutory(results[4].value as unknown as Statutory[]);
   setLoading(false);
  },[token,isManager]);
  useEffect(()=>{void load();},[load]);
