@@ -1,11 +1,8 @@
-import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class CheckInDto {
   @IsIn(['OFFICE', 'FIELD'])
   source!: 'OFFICE' | 'FIELD';
-
-  @IsOptional() @IsUUID()
-  shiftId?: string;
 
   @IsOptional() @IsBoolean()
   locationConsent?: boolean;
