@@ -50,7 +50,7 @@ export class PayrollService {
     const periodEnd = new Date(Date.UTC(dto.year, dto.month, 0));
     const employees = await this.prisma.employee.findMany({
       where: { employmentStatus: EmploymentStatus.ACTIVE, salaryStructures: { some: { effectiveFrom: { lte: periodEnd } } } },
-      include: { salaryStructures: { where: { effectiveFrom: { lte: periodEnd } }, orderBy: { effectiveFrom: 'desc' }, take: 1 } },
+      include: { salaryStructures: { where: { effectiveFrom: { lte: periodEnd } }, orderBy: { effectiveFrom: 'desc' }, take: 1, include: { components: { include: { component: true } } } } },
     });
     if (!employees.length) throw new ConflictException('No active employees have an effective salary structure for this period');
 
@@ -126,12 +126,15 @@ export class PayrollService {
       if (!salary) throw new ConflictException('No effective salary structure found for employee ' + employee.employeeCode);
       const basic = Number(salary.basicSalary);
       const hra = Number(salary.hra);
-      const otherEarnings = Number(salary.otherEarnings);
+      const mapped = salary.components ?? [];
+      const mappedEarnings = mapped.filter(x => x.component.componentType === 'EARNING').reduce((sum,x) => sum + Number(x.amount),0);
+      const mappedDeductions = mapped.filter(x => x.component.componentType === 'DEDUCTION').reduce((sum,x) => sum + Number(x.amount),0);
+      const otherEarnings = Number(salary.otherEarnings) + mappedEarnings;
       const pf = Number(salary.pfDeduction);
       const esi = Number(salary.esiDeduction);
       const loanInstallment = (loanByEmployee.get(employee.id) ?? []).reduce((sum, loan) => sum + Number(loan.monthlyInstallment), 0);
       const reimbursements = (claimsByEmployee.get(employee.id) ?? []).reduce((sum, claim) => sum + Number(claim.amount), 0);
-      const otherDeductions = Number(salary.otherDeductions) + loanInstallment;
+      const otherDeductions = Number(salary.otherDeductions) + mappedDeductions + loanInstallment;
       // Reimbursements are expense repayments, not salary earnings or taxable gross.
       // Keep this backend source in sync with the shared Prisma schema migration for Payslip.
       const otherEarningsTotal = otherEarnings;
