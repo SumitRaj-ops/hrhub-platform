@@ -14,6 +14,11 @@ const MANAGERS=['Super Admin','HR Admin','HR Executive','Department Manager'];
 @Injectable()
 export class PerformanceService {
   constructor(private readonly prisma:PrismaService) {}
+  private async employeeFor(user:AuthenticatedUser) {
+    const employee=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true}});
+    if(!employee) throw new ForbiddenException('Employee profile is not linked');
+    return employee;
+  }
   async list(user:AuthenticatedUser) {
     const manager=user.roles.some(r=>MANAGERS.includes(r));
     const employee=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true}});
