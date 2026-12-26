@@ -284,7 +284,7 @@ export class LeaveService {
         if (changed.count !== 1) throw new ConflictException('Leave request changed; refresh and try again');
         await tx.leaveApprovalStep.create({data:{requestId:id,stage:'HR',sequence:2,status:'PENDING'}});
         const hrUsers = await tx.user.findMany({
-          where: { status: 'ACTIVE', roles: { some: { role: { name: { in: ['Super Admin','HR Admin','HR Executive'] } } } } },
+          where: { status: 'ACTIVE', userRoles: { some: { role: { name: { in: ['Super Admin','HR Admin','HR Executive'] } } } } },
           select: { id: true },
         });
         if (hrUsers.length) await tx.notification.createMany({data:hrUsers.map((u)=>({
