@@ -2,6 +2,8 @@ name: HR Hub manual offsite backup
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 0'
 
 permissions:
   contents: read
