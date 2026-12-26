@@ -70,6 +70,7 @@ export default function DashboardPage() {
                 <div className="employee-live-row"><span><b>Work email</b><small>{profile.workEmail || "—"}</small></span><span><b>Phone</b><small>{profile.phone || "—"}</small></span></div>
                 <div className="employee-live-row"><span><b>Department</b><small>{profile.department?.name || "—"}</small></span><span><b>Designation</b><small>{profile.designation?.title || "—"}</small></span></div>
                 <div className="employee-live-row"><span><b>Branch</b><small>{profile.branch?.name || "—"}</small></span><span><b>Employment status</b><small>{profile.employmentStatus}</small></span></div>
+                <div className="employee-live-row"><span><b>Assigned shift</b><small>{profile.shift ? `${profile.shift.name} (${profile.shift.code})` : "Not assigned"}</small></span><span><b>Shift timing</b><small>{profile.shift ? `${profile.shift.startTime} – ${profile.shift.endTime}` : "—"}</small></span></div>
               </div> : <p>Loading your employee profile…</p>}
             </section>
           </>
