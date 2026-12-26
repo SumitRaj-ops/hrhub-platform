@@ -1,0 +1,1 @@
+ALTER TABLE "Payslip" ADD COLUMN "reimbursementAmount" DECIMAL(12,2) NOT NULL DEFAULT 0;
