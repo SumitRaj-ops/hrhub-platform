@@ -11,6 +11,7 @@ import { PayrollModule } from './payroll/payroll.module';
 import { EmployeeDocumentsModule } from './employee-documents/employee-documents.module';
 import { AuditModule } from './audit/audit.module';
 import { RecruitmentModule } from './recruitment/recruitment.module';
+import { TasksModule } from './tasks/tasks.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { RecruitmentModule } from './recruitment/recruitment.module';
     EmployeeDocumentsModule,
     AuditModule,
     RecruitmentModule,
+    TasksModule,
   ],
   controllers: [HealthController],
 })
