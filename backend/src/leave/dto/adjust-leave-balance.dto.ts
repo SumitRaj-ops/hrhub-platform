@@ -1,4 +1,4 @@
-import { IsIn, IsNumber, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsNumber, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 export class AdjustLeaveBalanceDto {
  @IsUUID() employeeId!: string;
  @IsIn(['CASUAL','SICK','EARNED','UNPAID','OTHER']) leaveType!: 'CASUAL'|'SICK'|'EARNED'|'UNPAID'|'OTHER';
