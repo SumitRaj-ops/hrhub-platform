@@ -1,4 +1,6 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -7,16 +9,21 @@ import { DecideExpenseDto } from './dto/decide-expense.dto';
 const MANAGER_ROLES=['Super Admin','HR Admin','HR Executive','Department Manager','Field Supervisor'];
 @Injectable()
 export class ExpensesService {
-  constructor(private readonly prisma:PrismaService) {}
+  private readonly s3?: S3Client;
+  private readonly bucket = process.env.NEON_STORAGE_BUCKET || 'hrhub-employee-documents';
+  constructor(private readonly prisma:PrismaService) {
+    const endpoint=process.env.NEON_STORAGE_ENDPOINT;
+    const accessKeyId=process.env.NEON_STORAGE_ACCESS_KEY_ID;
+    const secretAccessKey=process.env.NEON_STORAGE_SECRET_ACCESS_KEY;
+    if(endpoint&&accessKeyId&&secretAccessKey) this.s3=new S3Client({endpoint,region:process.env.NEON_STORAGE_REGION||'us-east-2',forcePathStyle:true,credentials:{accessKeyId,secretAccessKey}});
+  }
+  private isManager(actor:AuthenticatedUser){return actor.roles.some(r=>MANAGER_ROLES.includes(r)||r==='Accounts');}
   async list(actor:AuthenticatedUser) {
     const manager=actor.roles.some(r=>MANAGER_ROLES.includes(r)||r==='Accounts');
     const employee=await this.prisma.employee.findUnique({where:{userId:actor.userId},select:{id:true}});
     if(!manager&&!employee) throw new ForbiddenException('Employee profile is not linked to this account');
-    return this.prisma.expense.findMany({
-      where:manager?undefined:{employeeId:employee!.id},
-      include:{employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},submittedBy:{select:{email:true}},reviewedBy:{select:{email:true}}},
-      orderBy:[{createdAt:'desc'}],take:200,
-    });
+    const rows=await this.prisma.expense.findMany({where:manager?undefined:{employeeId:employee!.id},include:{employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},submittedBy:{select:{email:true}},reviewedBy:{select:{email:true}}},orderBy:[{createdAt:'desc'}],take:200});
+    return rows.map(({receiptObjectKey,receiptMimeType,receiptSizeBytes,...row})=>({...row,hasReceipt:Boolean(receiptObjectKey),receiptMimeType,receiptSizeBytes}));
   }
   async create(dto:CreateExpenseDto,actor:AuthenticatedUser) {
     const employee=await this.prisma.employee.findUnique({where:{userId:actor.userId},select:{id:true,managerId:true,employmentStatus:true}});
@@ -34,6 +41,41 @@ export class ExpensesService {
       }
       return row;
     });
+  }
+  async uploadReceipt(id:string,file:{buffer:Buffer;size:number;mimetype:string},actor:AuthenticatedUser){
+    if(!this.s3) throw new ServiceUnavailableException('Private document storage is not configured on the API');
+    if(!file?.buffer||!Number.isInteger(file.size)||file.size<=0||file.buffer.length!==file.size) throw new BadRequestException('Uploaded receipt is empty or invalid');
+    if(file.size>5*1024*1024) throw new BadRequestException('Receipt size must not exceed 5 MB');
+    const pdf=file.mimetype==='application/pdf'&&file.buffer.subarray(0,5).toString('ascii')==='%PDF-';
+    const png=file.mimetype==='image/png'&&file.buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+    const jpg=file.mimetype==='image/jpeg'&&file.buffer.length>=3&&file.buffer[0]===255&&file.buffer[1]===216&&file.buffer[2]===255;
+    if(!pdf&&!png&&!jpg) throw new BadRequestException('Only valid PDF, JPG or PNG receipts are allowed');
+    const row=await this.prisma.expense.findUnique({where:{id},select:{id:true,employeeId:true,receiptObjectKey:true}});
+    if(!row) throw new NotFoundException('Expense not found');
+    const employee=await this.prisma.employee.findUnique({where:{userId:actor.userId},select:{id:true}});
+    if(!this.isManager(actor)&&employee?.id!==row.employeeId) throw new ForbiddenException('You can only upload receipts for your own expenses');
+    const ext=pdf?'pdf':png?'png':'jpg'; const key='expenses/'+id+'/'+randomUUID()+'.'+ext;
+    await this.s3.send(new PutObjectCommand({Bucket:this.bucket,Key:key,Body:file.buffer,ContentType:file.mimetype,ContentLength:file.size,ServerSideEncryption:'AES256'}));
+    try {
+      const updated=await this.prisma.$transaction(async tx=>{
+        const result=await tx.expense.update({where:{id},data:{receiptObjectKey:key,receiptMimeType:file.mimetype,receiptSizeBytes:file.size},select:{id:true}});
+        await tx.auditLog.create({data:{actorUserId:actor.userId,action:'EXPENSE_RECEIPT_UPLOADED',entityType:'Expense',entityId:id,metadata:{mimeType:file.mimetype,sizeBytes:file.size}}}); return result;
+      });
+      if(row.receiptObjectKey) await this.s3.send(new DeleteObjectCommand({Bucket:this.bucket,Key:row.receiptObjectKey})).catch(()=>undefined);
+      return {...updated,hasReceipt:true};
+    } catch(error) { await this.s3.send(new DeleteObjectCommand({Bucket:this.bucket,Key:key})).catch(()=>undefined); throw error; }
+  }
+  async downloadReceipt(id:string,actor:AuthenticatedUser){
+    if(!this.s3) throw new ServiceUnavailableException('Private document storage is not configured on the API');
+    const row=await this.prisma.expense.findUnique({where:{id},select:{id:true,employeeId:true,receiptObjectKey:true,receiptMimeType:true}});
+    if(!row) throw new NotFoundException('Expense not found');
+    const employee=await this.prisma.employee.findUnique({where:{userId:actor.userId},select:{id:true}});
+    if(!this.isManager(actor)&&employee?.id!==row.employeeId) throw new ForbiddenException('You can only view receipts for your own expenses');
+    if(!row.receiptObjectKey||!row.receiptMimeType) throw new NotFoundException('No receipt is attached to this expense');
+    const result=await this.s3.send(new GetObjectCommand({Bucket:this.bucket,Key:row.receiptObjectKey}));
+    if(!result.Body) throw new NotFoundException('Receipt file not found in storage');
+    const ext=row.receiptMimeType==='application/pdf'?'pdf':row.receiptMimeType==='image/png'?'png':'jpg';
+    return {body:result.Body,mimeType:row.receiptMimeType,fileName:'expense-receipt-'+id+'.'+ext};
   }
   async decide(id:string,dto:DecideExpenseDto,actor:AuthenticatedUser) {
     return this.prisma.$transaction(async tx=>{
