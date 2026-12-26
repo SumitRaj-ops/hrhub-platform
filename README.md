@@ -27,7 +27,7 @@ Super Admin, HR Admin, HR Executive, Accounts, Department Manager, Field Supervi
 
 ## Current implementation status
 
-The core HRMS modules and their API/UI integrations have been implemented and deployed. Recent additions include private expense receipt upload/download, asset history, half-day leave, approved-leave summaries on payslips, effective-dated salary history, database-backed login throttling and session restoration in the frontend.
+The core HRMS modules and their API/UI integrations have been implemented and deployed. Recent additions include private expense receipt upload/download, asset history, half-day leave, approved-leave summaries on payslips, effective-dated salary history, multi-scope database-backed login throttling (email, IP and email/IP pair), stale login-attempt cleanup, and session restoration in the frontend.
 
 The project is **not yet certified as production-ready**. A complete end-to-end test pass across every role and module, security review, backup/restore rehearsal, and company-specific policy configuration are still required before real operational use.
 
@@ -38,14 +38,18 @@ The project is **not yet certified as production-ready**. A complete end-to-end 
 - Approved leave days are summarized on payslips; salary deductions are not automatically inferred from leave.
 - Leave accrual, working-day/weekend rules and holiday-based leave calculations require the company's written policy and configuration.
 - Email delivery and malware scanning for uploaded files are not configured.
-- Authentication currently restores the login session in tab-scoped session storage; rotating refresh-token/session management is a separate hardening task.
+- Authentication currently uses 15-minute bearer access tokens restored from tab-scoped session storage; rotating refresh-token/session management and HttpOnly cookie sessions remain future hardening tasks.
 - GPS is requested only during an explicitly initiated field-attendance action.
 
 ## Security principles
 
 Role/permission checks, password hashing, server-side validation, audit logs, private document/receipt storage and database-backed login throttling are implemented. These controls still require a full security and operational review.
 
-## Operations\n\n- Backup and restore procedure: [docs/backup-restore.md](docs/backup-restore.md).\n\n## Final acceptance checklist
+## Operations
+
+- Backup and restore procedure: [docs/backup-restore.md](docs/backup-restore.md).
+
+## Final acceptance checklist
 
 - [ ] Run end-to-end tests for every module and role.
 - [ ] Verify all navigation, forms, uploads/downloads, approvals and error states on mobile and desktop.
