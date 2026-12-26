@@ -5,98 +5,67 @@ import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "../../lib/api";
 import { useAuth } from "../../context/auth-context";
 
-type Payslip = {
-  id: string;
-  basicSalary: number | string;
-  hra: number | string;
-  otherEarnings: number | string;
-  grossSalary: number | string;
-  pfDeduction: number | string;
-  esiDeduction: number | string;
-  otherDeductions: number | string;
-  totalDeductions: number | string;
-  netSalary: number | string;
-  attendanceDays: number;
-  presentDays: number;
-  lateDays: number;
-  halfDays: number;
-  absentDays: number;
-  approvedLeaveDays: number;
-  payrollRun: { month: number; year: number; status: string; paidAt?: string | null };
-};
+type Payslip = { id:string; basicSalary:number|string; hra:number|string; otherEarnings:number|string; grossSalary:number|string; pfDeduction:number|string; esiDeduction:number|string; otherDeductions:number|string; totalDeductions:number|string; netSalary:number|string; attendanceDays:number; presentDays:number; lateDays:number; halfDays:number; absentDays:number; approvedLeaveDays:number; payrollRun:{month:number;year:number;status:string;paidAt?:string|null} };
+type RequestRow = {id:string;loanType?:string;principal?:number|string;outstanding?:number|string;monthlyInstallment?:number|string;category?:string;description?:string;amount?:number|string;expenseDate?:string;status:string;createdAt:string;notes?:string;reviewNote?:string};
+type ComponentRow = {id:string;code:string;name:string;componentType:string;calculationType:string;defaultAmount:number|string;isTaxable:boolean};
+type Statutory = {id:string;code:string;displayName:string;enabled:boolean;employeeRate?:number|string|null;employerRate?:number|string|null;wageCeiling?:number|string|null;effectiveFrom:string;effectiveTo?:string|null};
+const money=(v:number|string)=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(v||0));
+const period=(m:number,y:number)=>new Date(y,m-1,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+const errorText=(e:unknown)=> (e as {message?:string})?.message||"Request failed";
+const csvCell=(v:unknown)=>'"'+String(v??"").replace(/"/g,'""')+'"';
+function downloadCsv(name:string,rows:string[][]){const csv=rows.map(r=>r.map(csvCell).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
 
-const money = (value: number | string) => new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", maximumFractionDigits: 2,
-}).format(Number(value || 0));
-const period = (month: number, year: number) => new Date(year, month - 1, 1)
-  .toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-
-export default function PayrollPage() {
-  const { token, user, logout } = useAuth();
-  const [payslips, setPayslips] = useState<Payslip[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    if (!token) { setLoading(false); return; }
-    setLoading(true);
-    setError("");
-    try {
-      const data = await apiRequest<Payslip[]>("/payroll/payslips/me", token);
-      setPayslips(data);
-    } catch (e) {
-      setError((e as { message?: string }).message || "Payslips could not be loaded.");
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  if (!token) return <main className="login-required"><h1>Sign in required</h1><Link href="/login" className="employee-primary">Go to login</Link></main>;
-
-  return <main className="app-shell">
-    <aside className="sidebar">
-      <Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link>
-      <p className="side-caption">WORKSPACE</p>
-      <Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link>
-      <Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link>
-      <Link className="side-link selected" href="/payroll">₹ <span>Payroll</span></Link>
-      <div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div>
-    </aside>
-    <section className="main-area">
-      <header className="top-header"><div><span className="overline">HR HUB SERVICES / FINANCE</span><h1>Payroll & payslips</h1></div><Link href="/dashboard" className="back-link">← Dashboard</Link></header>
-      <div className="employee-intro"><div><h2>My salary records</h2><p>View approved payslips and the monthly attendance summary used during payroll processing.</p></div><span className="preview-pill">LIVE API</span></div>
-
-      <section className="payroll-note"><div><b>How attendance is used</b><p>Each payslip records attendance days, approved leave days, present, late, half-day and absent counts for the month. These counts are shown for transparency only and do not automatically change salary.</p></div></section>
-
-      {loading && <p className="employee-form-message">Loading payslips…</p>}
-      {error && <section className="employee-table-wrap"><p className="api-error" role="alert">{error}</p><button className="employee-primary" onClick={() => void load()}>Try again</button></section>}
-      {!loading && !error && payslips.length === 0 && <section className="employee-table-wrap"><h3>No approved payslips yet</h3><p>Your approved or paid payslips will appear here after your employee account is linked and payroll is processed.</p></section>}
-
-      {!loading && !error && payslips.map((slip) => <section className="employee-table-wrap" key={slip.id} style={{ marginBottom: 18 }}>
-        <div className="employee-intro"><div><h2>{period(slip.payrollRun.month, slip.payrollRun.year)}</h2><p>Payroll status: {slip.payrollRun.status}{slip.payrollRun.paidAt ? " · Paid " + new Date(slip.payrollRun.paidAt).toLocaleDateString("en-IN") : ""}</p></div><strong>{money(slip.netSalary)}</strong></div>
-        <div className="workflow-grid">
-          <article className="workflow-card"><span className="workflow-number">01</span><h3>Attendance days</h3><p>{slip.attendanceDays}</p></article>
-          <article className="workflow-card"><span className="workflow-number">02</span><h3>Present</h3><p>{slip.presentDays}</p></article>
-          <article className="workflow-card"><span className="workflow-number">03</span><h3>Late</h3><p>{slip.lateDays}</p></article>
-          <article className="workflow-card"><span className="workflow-number">04</span><h3>Half-day</h3><p>{slip.halfDays}</p></article>
-          <article className="workflow-card"><span className="workflow-number">05</span><h3>Absent</h3><p>{slip.absentDays}</p></article>
-          <article className="workflow-card"><span className="workflow-number">06</span><h3>Approved leave</h3><p>{slip.approvedLeaveDays}</p></article>
-        </div>
-        <div className="endpoint-list">
-          <code>Basic salary: {money(slip.basicSalary)}</code>
-          <code>HRA: {money(slip.hra)}</code>
-          <code>Other earnings: {money(slip.otherEarnings)}</code>
-          <code>Gross salary: {money(slip.grossSalary)}</code>
-          <code>PF deduction: {money(slip.pfDeduction)}</code>
-          <code>ESI deduction: {money(slip.esiDeduction)}</code>
-          <code>Other deductions: {money(slip.otherDeductions)}</code>
-          <code>Total deductions: {money(slip.totalDeductions)}</code>
-          <code>Net salary: {money(slip.netSalary)}</code>
-        </div>
-      </section>)}
-      <footer className="page-footer">HR Hub Services · Payroll self-service</footer>
-    </section>
-  </main>;
+export default function PayrollPage(){
+ const {token,user,logout}=useAuth();
+ const [payslips,setPayslips]=useState<Payslip[]>([]);
+ const [loans,setLoans]=useState<RequestRow[]>([]);
+ const [claims,setClaims]=useState<RequestRow[]>([]);
+ const [components,setComponents]=useState<ComponentRow[]>([]);
+ const [statutory,setStatutory]=useState<Statutory[]>([]);
+ const [tab,setTab]=useState("payslips");
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState("");
+ const [message,setMessage]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [loan,setLoan]=useState({loanType:"ADVANCE",principal:"",monthlyInstallment:"",startDate:"",notes:""});
+ const [claim,setClaim]=useState({category:"TRAVEL",description:"",amount:"",expenseDate:""});
+ const [component,setComponent]=useState({code:"",name:"",componentType:"EARNING",calculationType:"FIXED",defaultAmount:"0",isTaxable:true});
+ const [stat,setStat]=useState({code:"PF",displayName:"Provident Fund",enabled:false,employeeRate:"",employerRate:"",wageCeiling:"",effectiveFrom:new Date().toISOString().slice(0,10),notes:""});
+ const [decisionNote,setDecisionNote]=useState<Record<string,string>>({});
+ const [decisionBusy,setDecisionBusy]=useState("");
+ const isManager=Boolean((user as any)?.roles?.some((r:string)=>["Super Admin","HR Admin","HR Executive","Accounts"].includes(r)));
+ const load=useCallback(async()=>{
+  if(!token){setLoading(false);return;} setLoading(true);setError("");
+  const jobs=[apiRequest<Payslip[]>("/payroll/payslips/me",token),apiRequest<RequestRow[]>("/payroll/loans",token),apiRequest<RequestRow[]>("/payroll/reimbursements",token)];
+  if(isManager){jobs.push(apiRequest<ComponentRow[]>("/payroll/components",token) as any,apiRequest<Statutory[]>("/payroll/statutory-config",token) as any);}
+  const results=await Promise.allSettled(jobs);
+  if(results[0].status==="fulfilled")setPayslips(results[0].value as Payslip[]);else setError(errorText(results[0].reason));
+  if(results[1].status==="fulfilled")setLoans(results[1].value as RequestRow[]);
+  if(results[2].status==="fulfilled")setClaims(results[2].value as RequestRow[]);
+  if(isManager&&results[3]?.status==="fulfilled")setComponents(results[3].value as ComponentRow[]);
+  if(isManager&&results[4]?.status==="fulfilled")setStatutory(results[4].value as Statutory[]);
+  setLoading(false);
+ },[token,isManager]);
+ useEffect(()=>{void load();},[load]);
+ async function submit(path:string,body:unknown,success:string){if(!token)return;setBusy(true);setError("");setMessage("");try{await apiRequest(path,token,{method:"POST",body:JSON.stringify(body)});setMessage(success);await load();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
+ async function decide(kind:"loans"|"reimbursements",id:string,status:"APPROVED"|"REJECTED"){if(!token)return;setDecisionBusy(id);setError("");try{await apiRequest(`/payroll/${kind}/${id}/decision`,token,{method:"PATCH",body:JSON.stringify({status,note:decisionNote[id]||undefined})});setMessage(`Request ${status.toLowerCase()}.`);await load();}catch(e){setError(errorText(e));}finally{setDecisionBusy("");}}
+ const tabs=[["payslips","My payslips"],["loans","Loans & advances"],["claims","Reimbursements"],...(isManager?[["components","Salary components"],["statutory","Statutory settings"]]:[])];
+ if(!token)return <main className="login-required"><h1>Sign in required</h1><Link href="/login" className="employee-primary">Go to login</Link></main>;
+ return <main className="app-shell"><aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">WORKSPACE</p><Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link><Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link><Link className="side-link selected" href="/payroll">₹ <span>Payroll</span></Link><div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div></aside>
+ <section className="main-area"><header className="top-header"><div><span className="overline">HR HUB SERVICES / FINANCE</span><h1>Payroll management</h1></div><Link href="/dashboard" className="back-link">← Dashboard</Link></header>
+ <div className="employee-intro"><div><h2>Payroll self-service</h2><p>View payslips, request advances and submit expense claims. HR/Accounts can review requests and maintain payroll settings.</p></div><span className="preview-pill">PAYROLL</span></div>
+ <nav className="payroll-tabs" aria-label="Payroll sections">{tabs.map(([id,label])=><button key={id} className={tab===id?"payroll-tab active":"payroll-tab"} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+ {error&&<section className="employee-table-wrap"><p className="api-error" role="alert">{error}</p><button className="employee-primary" onClick={()=>void load()}>Refresh</button></section>}
+ {message&&<p className="employee-form-message" role="status">{message}</p>}
+ {loading?<p className="employee-form-message">Loading payroll…</p>:<>
+ {tab==="payslips"&&<><section className="payroll-note"><b>Attendance transparency</b><p>Attendance counts are displayed for reference and do not automatically reduce salary. Payslips are visible only after payroll approval.</p></section>{payslips.length===0?<section className="employee-table-wrap"><h3>No approved payslips yet</h3><p>Approved or paid payslips will appear here once payroll is processed.</p></section>:payslips.map(s=><section className="employee-table-wrap payslip-print" key={s.id}><div className="employee-intro"><div><h2>{period(s.payrollRun.month,s.payrollRun.year)}</h2><p>Status: {s.payrollRun.status}{s.payrollRun.paidAt?" · Paid "+new Date(s.payrollRun.paidAt).toLocaleDateString("en-IN"):""}</p></div><strong>{money(s.netSalary)}</strong></div><div className="workflow-grid">{[["Attendance",s.attendanceDays],["Present",s.presentDays],["Late",s.lateDays],["Half-day",s.halfDays],["Absent",s.absentDays],["Approved leave",s.approvedLeaveDays]].map(([k,v])=><article className="workflow-card" key={String(k)}><h3>{k}</h3><p>{v}</p></article>)}</div><div className="endpoint-list">{[["Basic salary",s.basicSalary],["HRA",s.hra],["Other earnings",s.otherEarnings],["Gross salary",s.grossSalary],["PF deduction",s.pfDeduction],["ESI deduction",s.esiDeduction],["Other deductions",s.otherDeductions],["Total deductions",s.totalDeductions],["Net salary",s.netSalary]].map(([k,v])=><code key={String(k)}>{k}: {money(v as string|number)}</code>)}</div><button className="employee-primary no-print" onClick={()=>window.print()}>Print / Save as PDF</button><button className="employee-secondary no-print" onClick={()=>downloadCsv(`payslip-${s.payrollRun.year}-${s.payrollRun.month}.csv`,[["Field","Amount"],["Basic salary",String(s.basicSalary)],["HRA",String(s.hra)],["Other earnings",String(s.otherEarnings)],["Gross salary",String(s.grossSalary)],["PF deduction",String(s.pfDeduction)],["ESI deduction",String(s.esiDeduction)],["Other deductions",String(s.otherDeductions)],["Total deductions",String(s.totalDeductions)],["Net salary",String(s.netSalary)]])}>Download CSV</button></section>)}</>}
+ {tab==="loans"&&<><section className="employee-table-wrap"><h2>Request loan / salary advance</h2><form className="payroll-form" onSubmit={e=>{e.preventDefault();void submit("/payroll/loans",{...loan,principal:Number(loan.principal),monthlyInstallment:Number(loan.monthlyInstallment)},"Loan request submitted.");}}><label>Type<select value={loan.loanType} onChange={e=>setLoan({...loan,loanType:e.target.value})}><option value="ADVANCE">Salary advance</option><option value="LOAN">Employee loan</option></select></label><label>Amount (₹)<input required type="number" min="1" step=".01" value={loan.principal} onChange={e=>setLoan({...loan,principal:e.target.value})}/></label><label>Monthly installment (₹)<input required type="number" min="1" step=".01" value={loan.monthlyInstallment} onChange={e=>setLoan({...loan,monthlyInstallment:e.target.value})}/></label><label>Start date<input required type="date" value={loan.startDate} onChange={e=>setLoan({...loan,startDate:e.target.value})}/></label><label>Reason<textarea maxLength={1000} value={loan.notes} onChange={e=>setLoan({...loan,notes:e.target.value})}/></label><button disabled={busy} className="employee-primary">{busy?"Submitting…":"Submit request"}</button></form></section><RequestList rows={loans} kind="loan" isManager={isManager} decide={decide} decisionNote={decisionNote} setDecisionNote={setDecisionNote} decisionBusy={decisionBusy}/></>}
+ {tab==="claims"&&<><section className="employee-table-wrap"><h2>Submit reimbursement</h2><form className="payroll-form" onSubmit={e=>{e.preventDefault();void submit("/payroll/reimbursements",{...claim,amount:Number(claim.amount)},"Reimbursement submitted.");}}><label>Category<select value={claim.category} onChange={e=>setClaim({...claim,category:e.target.value})}>{["TRAVEL","FOOD","ACCOMMODATION","OFFICE_SUPPLIES","FUEL","COMMUNICATION","MEDICAL","OTHER"].map(v=><option key={v}>{v}</option>)}</select></label><label>Amount (₹)<input required type="number" min=".01" step=".01" value={claim.amount} onChange={e=>setClaim({...claim,amount:e.target.value})}/></label><label>Expense date<input required type="date" value={claim.expenseDate} onChange={e=>setClaim({...claim,expenseDate:e.target.value})}/></label><label>Description<textarea required minLength={3} maxLength={1000} value={claim.description} onChange={e=>setClaim({...claim,description:e.target.value})}/></label><button disabled={busy} className="employee-primary">{busy?"Submitting…":"Submit claim"}</button></form><p>Receipt upload is not enabled yet. Keep your original receipt for verification.</p></section><RequestList rows={claims} kind="reimbursement" isManager={isManager} decide={decide} decisionNote={decisionNote} setDecisionNote={setDecisionNote} decisionBusy={decisionBusy}/></>}
+ {tab==="components"&&isManager&&<><section className="employee-table-wrap"><h2>Add salary component</h2><form className="payroll-form" onSubmit={e=>{e.preventDefault();void submit("/payroll/components",{...component,defaultAmount:Number(component.defaultAmount)},"Salary component created.");}}><label>Code<input required maxLength={30} value={component.code} onChange={e=>setComponent({...component,code:e.target.value.toUpperCase()})}/></label><label>Name<input required maxLength={100} value={component.name} onChange={e=>setComponent({...component,name:e.target.value})}/></label><label>Type<select value={component.componentType} onChange={e=>setComponent({...component,componentType:e.target.value})}><option>EARNING</option><option>DEDUCTION</option></select></label><label>Calculation<select value={component.calculationType} onChange={e=>setComponent({...component,calculationType:e.target.value})}><option>FIXED</option><option>PERCENTAGE</option></select></label><label>Default amount<input type="number" min="0" step=".01" value={component.defaultAmount} onChange={e=>setComponent({...component,defaultAmount:e.target.value})}/></label><label><input type="checkbox" checked={component.isTaxable} onChange={e=>setComponent({...component,isTaxable:e.target.checked})}/> Taxable</label><button disabled={busy} className="employee-primary">Add component</button></form></section><section className="employee-table-wrap"><h2>Active components</h2>{components.map(c=><p key={c.id}>{c.code} · {c.name} · {c.componentType} · {money(c.defaultAmount)}</p>)}{components.length===0&&<p>No components available.</p>}</section></>}
+ {tab==="statutory"&&isManager&&<><section className="payroll-note"><b>Important legal review</b><p>These are stored settings only. The system does not calculate PF, ESI, TDS or professional tax from these values. Confirm rates and eligibility with a qualified payroll professional before use.</p></section><section className="employee-table-wrap"><h2>Add effective-dated statutory setting</h2><form className="payroll-form" onSubmit={e=>{e.preventDefault();void submit("/payroll/statutory-config",{...stat,employeeRate:stat.employeeRate===""?undefined:Number(stat.employeeRate),employerRate:stat.employerRate===""?undefined:Number(stat.employerRate),wageCeiling:stat.wageCeiling===""?undefined:Number(stat.wageCeiling)},"Statutory setting saved.");}}><label>Code<select value={stat.code} onChange={e=>setStat({...stat,code:e.target.value,displayName:e.target.value==="PF"?"Provident Fund":e.target.value==="ESI"?"Employee State Insurance":e.target.value==="TDS"?"Tax Deducted at Source":e.target.value==="PROFESSIONAL_TAX"?"Professional Tax":"Other"})}>{["PF","ESI","TDS","PROFESSIONAL_TAX","OTHER"].map(v=><option key={v}>{v}</option>)}</select></label><label>Display name<input required value={stat.displayName} onChange={e=>setStat({...stat,displayName:e.target.value})}/></label><label>Employee rate (%)<input type="number" min="0" max="100" step=".0001" value={stat.employeeRate} onChange={e=>setStat({...stat,employeeRate:e.target.value})}/></label><label>Employer rate (%)<input type="number" min="0" max="100" step=".0001" value={stat.employerRate} onChange={e=>setStat({...stat,employerRate:e.target.value})}/></label><label>Wage ceiling (₹)<input type="number" min="0" step=".01" value={stat.wageCeiling} onChange={e=>setStat({...stat,wageCeiling:e.target.value})}/></label><label>Effective from<input required type="date" value={stat.effectiveFrom} onChange={e=>setStat({...stat,effectiveFrom:e.target.value})}/></label><label><input type="checkbox" checked={stat.enabled} onChange={e=>setStat({...stat,enabled:e.target.checked})}/> Enabled (configuration only)</label><label>Notes<textarea maxLength={1000} value={stat.notes} onChange={e=>setStat({...stat,notes:e.target.value})}/></label><button disabled={busy} className="employee-primary">Save setting</button></form></section><section className="employee-table-wrap"><h2>Saved settings</h2>{statutory.map(s=><p key={s.id}>{s.code} · {s.displayName} · {s.enabled?"Enabled":"Disabled"} · from {new Date(s.effectiveFrom).toLocaleDateString("en-IN")}</p>)}{statutory.length===0&&<p>No statutory settings saved.</p>}</section></>}
+ </>}
+ <footer className="page-footer">HR Hub Services · Payroll self-service</footer></section></main>;
+}
+function RequestList({rows,kind,isManager,decide,decisionNote,setDecisionNote,decisionBusy}:{rows:RequestRow[];kind:"loan"|"reimbursement";isManager:boolean;decide:(kind:"loans"|"reimbursements",id:string,status:"APPROVED"|"REJECTED")=>void;decisionNote:Record<string,string>;setDecisionNote:(v:Record<string,string>)=>void;decisionBusy:string}){
+ return <section className="employee-table-wrap"><h2>{kind==="loan"?"Loan / advance requests":"Reimbursement claims"}</h2>{rows.length===0?<p>No requests found.</p>:rows.map(r=><article className="workflow-card" key={r.id}><h3>{kind==="loan"?r.loanType+" · "+money(r.principal||0):r.category+" · "+money(r.amount||0)}</h3><p>{kind==="loan"?"Installment: "+money(r.monthlyInstallment||0)+" · Outstanding: "+money(r.outstanding||0):r.description}</p><p>Status: <b>{r.status}</b> · {new Date(r.createdAt).toLocaleDateString("en-IN")}</p>{r.reviewNote&&<p>Review note: {r.reviewNote}</p>}{isManager&&r.status==="PENDING"&&<div className="payroll-form"><label>Review note<input maxLength={500} value={decisionNote[r.id]||""} onChange={e=>setDecisionNote({...decisionNote,[r.id]:e.target.value})}/></label><button disabled={decisionBusy===r.id} className="employee-primary" onClick={()=>decide(kind==="loan"?"loans":"reimbursements",r.id,"APPROVED")}>Approve</button><button disabled={decisionBusy===r.id} className="employee-secondary" onClick={()=>decide(kind==="loan"?"loans":"reimbursements",r.id,"REJECTED")}>Reject</button></div>}</article>)}</section>;
 }
