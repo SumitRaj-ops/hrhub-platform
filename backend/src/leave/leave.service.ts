@@ -87,7 +87,9 @@ export class LeaveService {
     if (!request || request.employeeId !== employee.id) throw new NotFoundException('Leave request not found');
     if (request.status !== LeaveStatus.PENDING) throw new ConflictException('Only pending leave requests can be cancelled');
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.leaveRequest.update({ where: { id }, data: { status: LeaveStatus.CANCELLED } });
+      const changed = await tx.leaveRequest.updateMany({ where: { id, employeeId: employee.id, status: LeaveStatus.PENDING }, data: { status: LeaveStatus.CANCELLED } });
+      if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
+      const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'LEAVE_CANCELLED', entityType: 'LeaveRequest', entityId: id } });
       return updated;
     });
@@ -135,10 +137,12 @@ export class LeaveService {
       }
     }
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.leaveRequest.update({
-        where: { id },
+      const changed = await tx.leaveRequest.updateMany({
+        where: { id, status: LeaveStatus.PENDING },
         data: { status: dto.decision, approverId: approver?.id, decisionNote: dto.note, decidedAt: new Date() },
       });
+      if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
+      const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'LeaveRequest', entityId: id, metadata: { note: dto.note } },
       });
