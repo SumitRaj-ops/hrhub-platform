@@ -48,9 +48,7 @@ export default function TrainingPage(){
  <label>Course title<input required minLength={3} maxLength={180} style={field} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
  <label>Category<input style={field} value={form.category} onChange={e=>setForm({...form,category:e.target.value})} placeholder="e.g. Safety, Compliance, Skills"/></label>
  <label>Description<textarea rows={2} style={field} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
- <label>Lessons (one title per line)<textarea required rows={4} style={field} value={form.lessons} onChange={e=>setForm({...form,lessons:e.target.value})} placeholder={"Introduction
-Company policies
-Practical training"}/></label>
+ <label>Lessons (one title per line)<textarea required rows={4} style={field} value={form.lessons} onChange={e=>setForm({...form,lessons:e.target.value})} placeholder={"Introduction\nCompany policies\nPractical training"}/></label>
  <details><summary>Optional assessment (one question)</summary><label>Question<input style={field} value={quizQuestion} onChange={e=>setQuizQuestion(e.target.value)} placeholder="Question text"/></label><label>Options (comma separated)<input style={field} value={quizOptions} onChange={e=>setQuizOptions(e.target.value)}/></label><label>Correct option index (starting from 0)<input type="number" min="0" style={field} value={correctIndex} onChange={e=>setCorrectIndex(e.target.value)}/></label></details>
  <div><button disabled={busy} style={button}>{busy?"Saving…":"Save course"}</button> <button type="button" style={{...button,background:"#eef1f7",color:"#263044"}} onClick={()=>setShowForm(false)}>Cancel</button></div></form></section>}
  {!courses.length?<section style={panel}><h3>No courses available</h3><p>HR team ke publish karne ke baad courses yahan dikhenge.</p></section>:courses.map(course=>{
