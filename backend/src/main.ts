@@ -5,6 +5,9 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Render sits behind a trusted proxy; honor the forwarded client IP for throttling and audit logs.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
   app.setGlobalPrefix('api/v1');
 
   const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
