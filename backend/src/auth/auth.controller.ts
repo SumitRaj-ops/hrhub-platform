@@ -3,7 +3,6 @@ import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { CurrentUser, AuthenticatedUser } from './decorators/current-user.decorator';
 
 const REFRESH_COOKIE = 'hrhub_refresh';
 const COOKIE_PATH = '/api/v1/auth';
