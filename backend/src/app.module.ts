@@ -13,6 +13,7 @@ import { AuditModule } from './audit/audit.module';
 import { RecruitmentModule } from './recruitment/recruitment.module';
 import { TasksModule } from './tasks/tasks.module';
 import { PerformanceModule } from './performance/performance.module';
+import { ExpensesModule } from './expenses/expenses.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { PerformanceModule } from './performance/performance.module';
     RecruitmentModule,
     TasksModule,
     PerformanceModule,
+    ExpensesModule,
   ],
   controllers: [HealthController],
 })
