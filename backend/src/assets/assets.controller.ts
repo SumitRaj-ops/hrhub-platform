@@ -16,6 +16,7 @@ const ASSET_ROLES=['Super Admin','HR Admin','HR Executive','Accounts'];
 export class AssetsController {
   constructor(private readonly assets:AssetsService) {}
   @Get() @Permissions('asset.read') list(){return this.assets.list();}
+  @Get(':id/history') @Permissions('asset.read') history(@Param('id',ParseUUIDPipe) id:string){return this.assets.history(id);}
   @Post() @Permissions('asset.create') create(@Body() dto:CreateAssetDto,@CurrentUser() user:AuthenticatedUser){return this.assets.create(dto,user);}
   @Patch(':id/assign') @Permissions('asset.assign') assign(@Param('id',ParseUUIDPipe) id:string,@Body() dto:AssignAssetDto,@CurrentUser() user:AuthenticatedUser){return this.assets.assign(id,dto,user);}
   @Patch(':id/status') @Permissions('asset.update') status(@Param('id',ParseUUIDPipe) id:string,@Body() dto:UpdateAssetStatusDto,@CurrentUser() user:AuthenticatedUser){return this.assets.updateStatus(id,dto,user);}
