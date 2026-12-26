@@ -96,6 +96,31 @@ export class PayrollService {
       leaveByEmployee.set(leave.employeeId, (leaveByEmployee.get(leave.employeeId) ?? 0) + days);
     }
 
+    const employeeIds = employees.map((employee) => employee.id);
+    const approvedLoans = await this.prisma.employeeLoan.findMany({
+      where: { employeeId: { in: employeeIds }, status: 'APPROVED', outstanding: { gt: 0 },
+        OR: [{ startYear: { lt: dto.year } }, { startYear: dto.year, startMonth: { lte: dto.month } }] },
+      orderBy: { createdAt: 'asc' },
+    });
+    const approvedClaims = await this.prisma.reimbursement.findMany({
+      where: { employeeId: { in: employeeIds }, status: 'APPROVED', payrollRunId: null,
+        expenseDate: { gte: periodStart, lte: periodEnd } },
+    });
+    const loanByEmployee = new Map<string, typeof approvedLoans>();
+    for (const loan of approvedLoans) {
+      const amount = loan.monthlyInstallment.gt(loan.outstanding) ? loan.outstanding : loan.monthlyInstallment;
+      if (amount.lte(0)) continue;
+      const list = loanByEmployee.get(loan.employeeId) ?? [];
+      list.push({ ...loan, monthlyInstallment: amount });
+      loanByEmployee.set(loan.employeeId, list);
+    }
+    const claimsByEmployee = new Map<string, typeof approvedClaims>();
+    for (const claim of approvedClaims) {
+      const list = claimsByEmployee.get(claim.employeeId) ?? [];
+      list.push(claim);
+      claimsByEmployee.set(claim.employeeId, list);
+    }
+
     const rows = employees.map((employee) => {
       const salary = employee.salaryStructures[0];
       if (!salary) throw new ConflictException('No effective salary structure found for employee ' + employee.employeeCode);
@@ -104,8 +129,11 @@ export class PayrollService {
       const otherEarnings = Number(salary.otherEarnings);
       const pf = Number(salary.pfDeduction);
       const esi = Number(salary.esiDeduction);
-      const otherDeductions = Number(salary.otherDeductions);
-      const gross = basic + hra + otherEarnings;
+      const loanInstallment = (loanByEmployee.get(employee.id) ?? []).reduce((sum, loan) => sum + Number(loan.monthlyInstallment), 0);
+      const reimbursements = (claimsByEmployee.get(employee.id) ?? []).reduce((sum, claim) => sum + Number(claim.amount), 0);
+      const otherDeductions = Number(salary.otherDeductions) + loanInstallment;
+      const otherEarningsTotal = otherEarnings + reimbursements;
+      const gross = basic + hra + otherEarningsTotal;
       const deductions = pf + esi + otherDeductions;
       const net = gross - deductions;
       if (net < 0) throw new ConflictException(`Deductions exceed gross salary for employee ${employee.employeeCode}`);
@@ -113,7 +141,7 @@ export class PayrollService {
         attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
       };
       const approvedLeaveDays = leaveByEmployee.get(employee.id) ?? 0;
-      return { employeeId: employee.id, basic, hra, otherEarnings, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, ...attendance };
+      return { employeeId: employee.id, basic, hra, otherEarnings: otherEarningsTotal, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, loanRows: loanByEmployee.get(employee.id) ?? [], claimRows: claimsByEmployee.get(employee.id) ?? [], ...attendance };
     });
     const round = (value: number) => new Prisma.Decimal(value.toFixed(2));
     try {
@@ -137,6 +165,18 @@ export class PayrollService {
           },
           include: { _count: { select: { payslips: true } } },
         });
+        const repaymentRows = rows.flatMap((row) => row.loanRows.map((loan) => ({
+          loanId: loan.id, payrollRunId: run.id, amount: loan.monthlyInstallment,
+        })));
+        if (repaymentRows.length) await tx.loanRepayment.createMany({ data: repaymentRows });
+        const claimIds = rows.flatMap((row) => row.claimRows.map((claim) => claim.id));
+        if (claimIds.length) {
+          const reserved = await tx.reimbursement.updateMany({
+            where: { id: { in: claimIds }, status: 'APPROVED', payrollRunId: null },
+            data: { payrollRunId: run.id, status: 'SCHEDULED' },
+          });
+          if (reserved.count !== claimIds.length) throw new ConflictException('A reimbursement was already assigned to another payroll run');
+        }
         await tx.auditLog.create({
           data: { actorUserId: actor.userId, action: 'PAYROLL_PROCESSED', entityType: 'PayrollRun', entityId: run.id, metadata: { month: dto.month, year: dto.year, employeeCount: rows.length } },
         });
@@ -180,6 +220,16 @@ export class PayrollService {
       });
       if (changed.count !== 1) throw new ConflictException('Payroll status changed; refresh and try again');
 
+      const repayments = await tx.loanRepayment.findMany({ where: { payrollRunId: id, status: 'SCHEDULED' }, include: { loan: true } });
+      for (const repayment of repayments) {
+        const remaining = repayment.loan.outstanding.sub(repayment.amount);
+        if (remaining.lt(0)) throw new ConflictException('Loan repayment exceeds outstanding balance; payroll settlement stopped');
+        await tx.employeeLoan.update({ where: { id: repayment.loanId }, data: {
+          outstanding: remaining, status: remaining.eq(0) ? 'CLOSED' : 'APPROVED',
+        } });
+        await tx.loanRepayment.update({ where: { id: repayment.id }, data: { status: 'PAID', paidAt: new Date() } });
+      }
+      await tx.reimbursement.updateMany({ where: { payrollRunId: id, status: 'SCHEDULED' }, data: { status: 'PAID' } });
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: 'PAYROLL_MARKED_PAID', entityType: 'PayrollRun', entityId: id },
       });
