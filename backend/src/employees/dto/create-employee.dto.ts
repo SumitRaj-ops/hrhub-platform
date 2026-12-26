@@ -37,4 +37,7 @@ export class CreateEmployeeDto {
 
   @IsOptional() @IsUUID()
   managerId?: string;
+
+  @IsOptional() @IsUUID()
+  shiftId?: string;
 }
