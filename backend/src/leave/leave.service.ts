@@ -66,6 +66,7 @@ export class LeaveService {
     }
     const today = this.dateOnly(new Date().toISOString());
     if (startDate < today) throw new BadRequestException('Leave cannot start in the past');
+    if (startDate.getUTCFullYear() !== endDate.getUTCFullYear()) throw new BadRequestException('Please submit separate leave requests for each calendar year');
     const isHalfDay = dto.isHalfDay === true;
     if (isHalfDay && startDate.getTime() !== endDate.getTime()) throw new BadRequestException('Half-day leave must be for a single date');
     const counted = await this.countLeaveDays(startDate, endDate, dto.leaveType);
@@ -90,13 +91,21 @@ export class LeaveService {
     });
     if (overlapping) throw new ConflictException('You already have a pending or approved leave during these dates');
 
+    const autoApprove = counted.policy?.isActive === true && counted.policy.requiresApproval === false;
     return this.prisma.$transaction(async (tx) => {
       const request = await tx.leaveRequest.create({
-        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, isHalfDay, reason: dto.reason },
+        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, isHalfDay, reason: dto.reason, status: autoApprove ? LeaveStatus.APPROVED : LeaveStatus.PENDING, decidedAt: autoApprove ? new Date() : undefined },
       });
       await tx.auditLog.create({
-        data: { actorUserId: actor.userId, action: 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays, isHalfDay } },
+        data: { actorUserId: actor.userId, action: autoApprove ? 'LEAVE_AUTO_APPROVED' : 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays, isHalfDay } },
       });
+      if (autoApprove && dto.leaveType !== 'UNPAID') {
+        await tx.leaveBalance.upsert({
+          where: { employeeId_leaveType_year: { employeeId: employee.id, leaveType: dto.leaveType, year: startDate.getUTCFullYear() } },
+          create: { employeeId: employee.id, leaveType: dto.leaveType, year: startDate.getUTCFullYear(), used: totalDays },
+          update: { used: { increment: totalDays } },
+        });
+      }
       if (employee.managerId) {
         const manager = await tx.employee.findUnique({ where: { id: employee.managerId }, select: { userId: true } });
         if (manager?.userId) {
