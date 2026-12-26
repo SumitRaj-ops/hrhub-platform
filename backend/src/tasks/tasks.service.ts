@@ -158,6 +158,18 @@ export class TasksService {
         actorUserId: actor.userId, action: 'TASK_STATUS_UPDATED', entityType: 'Task', entityId: id,
         metadata: { from: task.status, to: dto.status },
       }});
+      const recipientUserId = isAssignee ? task.createdById : task.assignedTo.userId;
+      if (recipientUserId && recipientUserId !== actor.userId) {
+        await tx.notification.create({
+          data: {
+            userId: recipientUserId,
+            title: 'Task status updated',
+            message: 'Task "' + task.title + '" changed from ' + task.status.replace('_', ' ') + ' to ' + dto.status.replace('_', ' ') + '.',
+            type: 'TASK',
+            link: '/tasks',
+          },
+        });
+      }
       return updated;
     });
   }
