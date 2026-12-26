@@ -57,6 +57,30 @@ export class LeaveService {
     return row.openingBalance + row.carriedForward + row.accrued + row.adjustments - row.used;
   }
 
+  private async consumeCompOff(tx: Prisma.TransactionClient, employeeId: string, totalDays: number, endDate: Date) {
+    const policy = await tx.attendancePolicy.upsert({ where: { id: 'default' }, create: { id: 'default' }, update: {} });
+    const requiredMinutes = Math.ceil(totalDays * policy.standardWorkMinutes);
+    const credits = await tx.compOffCredit.findMany({
+      where: { employeeId, status: 'AVAILABLE', usedAt: null, expiresAt: { gte: endDate } },
+      orderBy: [{ expiresAt: 'asc' }, { createdAt: 'asc' }],
+    });
+    let remaining = requiredMinutes;
+    const selected: Array<{ id: string }> = [];
+    for (const credit of credits) {
+      if (remaining <= 0) break;
+      selected.push({ id: credit.id });
+      remaining -= credit.creditedMinutes;
+    }
+    if (remaining > 0) throw new BadRequestException('Insufficient comp-off credit. Required: ' + requiredMinutes + ' minutes.');
+    for (const item of selected) {
+      const changed = await tx.compOffCredit.updateMany({
+        where: { id: item.id, status: 'AVAILABLE', usedAt: null, expiresAt: { gte: endDate } },
+        data: { status: 'USED', usedAt: new Date() },
+      });
+      if (changed.count !== 1) throw new ConflictException('Comp-off credit changed while processing; please retry.');
+    }
+  }
+
   async apply(dto: ApplyLeaveDto, actor: AuthenticatedUser) {
     const employee = await this.employeeFor(actor.userId);
     const startDate = this.dateOnly(dto.startDate);
@@ -73,7 +97,16 @@ export class LeaveService {
     const totalDays = isHalfDay ? (counted.days > 0 ? 0.5 : 0) : counted.days;
     if (totalDays <= 0) throw new BadRequestException('Selected dates contain only weekly offs or holidays');
     if (totalDays > 90) throw new BadRequestException('A single leave request cannot exceed 90 working days');
-    if (dto.leaveType !== 'UNPAID' && counted.policy?.isActive) {
+    if (dto.leaveType === 'COMP_OFF') {
+      const policy = await this.prisma.attendancePolicy.upsert({ where: { id: 'default' }, create: { id: 'default' }, update: {} });
+      const requiredMinutes = Math.ceil(totalDays * policy.standardWorkMinutes);
+      const credits = await this.prisma.compOffCredit.aggregate({
+        where: { employeeId: employee.id, status: 'AVAILABLE', usedAt: null, expiresAt: { gte: endDate } },
+        _sum: { creditedMinutes: true },
+      });
+      if ((credits._sum.creditedMinutes ?? 0) < requiredMinutes) throw new BadRequestException('Insufficient available comp-off credit for the selected dates.');
+    }
+    if (dto.leaveType !== 'UNPAID' && dto.leaveType !== 'COMP_OFF' && counted.policy?.isActive) {
       const available = await this.availableLeaveBalance(employee.id, dto.leaveType, counted.policy, startDate.getUTCFullYear());
       if (!counted.policy.allowNegativeBalance && available < totalDays) {
         throw new BadRequestException(`Insufficient ${dto.leaveType} balance. Available: ${available.toFixed(2)} day(s).`);
@@ -99,7 +132,10 @@ export class LeaveService {
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: autoApprove ? 'LEAVE_AUTO_APPROVED' : 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays, isHalfDay } },
       });
-      if (autoApprove && dto.leaveType !== 'UNPAID') {
+      if (autoApprove && dto.leaveType === 'COMP_OFF') {
+        await this.consumeCompOff(tx, employee.id, totalDays, endDate);
+      }
+      if (autoApprove && dto.leaveType !== 'UNPAID' && dto.leaveType !== 'COMP_OFF') {
         await tx.leaveBalance.upsert({
           where: { employeeId_leaveType_year: { employeeId: employee.id, leaveType: dto.leaveType, year: startDate.getUTCFullYear() } },
           create: { employeeId: employee.id, leaveType: dto.leaveType, year: startDate.getUTCFullYear(), used: totalDays },
@@ -207,7 +243,10 @@ export class LeaveService {
         data: { status: dto.decision, approverId: approver?.id, decisionNote: dto.note, decidedAt: new Date() },
       });
       if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
-      if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID') {
+      if (dto.decision === 'APPROVED' && request.leaveType === 'COMP_OFF') {
+        await this.consumeCompOff(tx, request.employeeId, request.totalDays, request.endDate);
+      }
+      if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID' && request.leaveType !== 'COMP_OFF') {
         const policy = await tx.leavePolicy.findUnique({ where: { leaveType: request.leaveType } });
         if (policy?.isActive) {
           const year = request.startDate.getUTCFullYear();
