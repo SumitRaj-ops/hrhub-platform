@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, TooManyRequestsException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -26,7 +26,7 @@ export class AuthService {
     const now = Date.now();
     const attempt = this.loginAttempts.get(key);
     if (attempt?.blockedUntil && attempt.blockedUntil > now) {
-      throw new TooManyRequestsException('Too many sign-in attempts. Try again in 15 minutes.');
+      throw new HttpException('Too many sign-in attempts. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
     }
     if (this.loginAttempts.size > 10000) {
       for (const [storedKey, value] of this.loginAttempts) {
