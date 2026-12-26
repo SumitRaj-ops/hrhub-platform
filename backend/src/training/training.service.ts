@@ -87,7 +87,9 @@ export class TrainingService {
     const assessment=enrollment.course.assessments.find(a=>a.id===assessmentId);
     if(!assessment) throw new NotFoundException('Assessment not found');
     const questions=assessment.questions as unknown as {question:string;options:string[];correctIndex:number}[];
+    if(!Array.isArray(questions)||questions.length===0||questions.some(q=>!Array.isArray(q.options)||q.options.length<2||!Number.isInteger(q.correctIndex)||q.correctIndex<0||q.correctIndex>=q.options.length)) throw new BadRequestException('Assessment questions are not configured correctly');
     if(dto.answers.length!==questions.length) throw new BadRequestException('Answer every question');
+    if(dto.answers.some((answer,i)=>!Number.isInteger(answer)||answer<0||answer>=questions[i].options.length)) throw new BadRequestException('One or more selected answers are invalid');
     const correct=questions.reduce((n,q,i)=>n+(q.correctIndex===dto.answers[i]?1:0),0);
     const score=questions.length?Math.round(correct/questions.length*100):0;
     const passed=score>=assessment.passMark;
