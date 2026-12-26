@@ -1,4 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { Readable } from 'stream';
 import { AuthenticatedUser, CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Permissions } from '../auth/decorators/permissions.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -44,6 +47,22 @@ export class RecruitmentController {
   @Permissions('recruitment.candidate.create')
   addCandidate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateCandidateDto, @CurrentUser() user: AuthenticatedUser) {
     return this.recruitment.addCandidate(id, dto, user);
+  }
+
+
+  @Post('candidates/:id/resume')
+  @Permissions('recruitment.candidate.update')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  async uploadResume(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: { buffer: Buffer; size: number; mimetype: string }, @CurrentUser() user: AuthenticatedUser) {
+    if (!file) throw new BadRequestException('Select a PDF resume');
+    return this.recruitment.uploadResume(id, file, user);
+  }
+
+  @Get('candidates/:id/resume')
+  @Permissions('recruitment.candidate.read')
+  async downloadResume(@Param('id', ParseUUIDPipe) id: string) {
+    const result = await this.recruitment.downloadResume(id);
+    return new StreamableFile(result.body as unknown as Readable, { type: 'application/pdf', disposition: 'attachment; filename="candidate-resume.pdf"' });
   }
 
   @Patch('candidates/:id/stage')
