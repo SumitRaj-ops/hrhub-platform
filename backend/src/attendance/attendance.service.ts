@@ -46,7 +46,7 @@ export class AttendanceService {
     const now = new Date();
     const date = this.istDate(now);
     let status: 'PRESENT' | 'LATE' = 'PRESENT';
-    const assignedShiftId = dto.shiftId ?? employee.shiftId ?? undefined;
+    const assignedShiftId = employee.shiftId ?? undefined;
     if (assignedShiftId) {
       const shift = await this.prisma.shift.findFirst({ where: { id: assignedShiftId, isActive: true } });
       if (!shift) throw new NotFoundException('Active shift not found');
