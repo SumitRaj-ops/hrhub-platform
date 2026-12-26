@@ -112,7 +112,6 @@ export class AuthService {
     });
     const user = session.user;
     const roles = user.userRoles.map((item) => item.role.name);
-    const { refreshToken } = await this.createRefreshSession(user.id, ipAddress, userAgent);
     const accessToken = await this.jwt.signAsync({ sub: user.id, email: user.email, tokenVersion: user.tokenVersion, roles });
     return { accessToken, refreshToken: nextRefreshToken, expiresIn: this.config.get<string>('JWT_EXPIRES_IN', '15m') };
   }
@@ -142,6 +141,7 @@ export class AuthService {
     });
 
     const roles = user.userRoles.map((item) => item.role.name);
+    const { refreshToken } = await this.createRefreshSession(user.id, ipAddress, userAgent);
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       email: user.email,
