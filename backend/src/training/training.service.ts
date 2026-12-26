@@ -27,7 +27,23 @@ export class TrainingService {
     if(!dto.lessons?.length) throw new BadRequestException('Add at least one lesson');
     if(dto.questions?.some(q=>q.options.length<2||q.correctIndex>=q.options.length)) throw new BadRequestException('Each assessment question needs at least two options and a valid answer');
     return this.prisma.$transaction(async tx=>{
-      const course=await tx.trainingCourse.create({data:{title:dto.title.trim(),description:dto.description,category:dto.category,level:dto.level??'ALL',isPublished:dto.isPublished??false,createdById:user.userId,lessons:{create:dto.lessons.map((l,i)=>({title:l.title.trim(),content:l.content,resourceUrl:l.resourceUrl,sortOrder:i}))}});
+      const lessons = dto.lessons.map((lesson, index) => ({
+        title: lesson.title.trim(),
+        content: lesson.content,
+        resourceUrl: lesson.resourceUrl,
+        sortOrder: index,
+      }));
+      const course = await tx.trainingCourse.create({
+        data: {
+          title: dto.title.trim(),
+          description: dto.description,
+          category: dto.category,
+          level: dto.level ?? 'ALL',
+          isPublished: dto.isPublished ?? false,
+          createdById: user.userId,
+          lessons: { create: lessons },
+        },
+      });
       if(dto.questions?.length) await tx.trainingAssessment.create({data:{courseId:course.id,title:'Course assessment',questions:dto.questions as unknown as Prisma.InputJsonValue,passMark:60}});
       await tx.auditLog.create({data:{actorUserId:user.userId,action:'TRAINING_COURSE_CREATED',entityType:'TrainingCourse',entityId:course.id}});
       return course;
