@@ -370,6 +370,7 @@ model Payslip {
   basicSalary     Decimal     @db.Decimal(12, 2)
   hra             Decimal     @default(0) @db.Decimal(12, 2)
   otherEarnings   Decimal     @default(0) @db.Decimal(12, 2)
+  reimbursementAmount Decimal @default(0) @db.Decimal(12, 2)
   grossSalary     Decimal     @db.Decimal(12, 2)
   pfDeduction     Decimal     @default(0) @db.Decimal(12, 2)
   esiDeduction    Decimal     @default(0) @db.Decimal(12, 2)
