@@ -7,6 +7,7 @@ import { useAuth } from "../../context/auth-context";
 
 type LeaveRequest = { id:string; leaveType:string; isHalfDay?:boolean; startDate:string; endDate:string; totalDays:number; reason:string; status:string; decisionNote?:string|null; createdAt:string; employee?:{employeeCode:string;firstName:string;lastName?:string|null;department?:{name:string}|null} };
 type Holiday = { id:string; name:string; holidayDate:string; isOptional:boolean; description?:string|null };
+type LeaveBalance = { id:string; leaveType:string; openingBalance:number; carriedForward:number; accrued:number; used:number; adjustments:number; available:number };
 const HR_ROLES = ["Super Admin","HR Admin","HR Executive","Department Manager","Field Supervisor"];
 const HR_ADMIN = ["Super Admin","HR Admin","HR Executive"];
 const TYPES = ["CASUAL","SICK","EARNED","UNPAID","OTHER"];
@@ -21,6 +22,7 @@ export default function LeavePage() {
   const [items,setItems] = useState<LeaveRequest[]>([]);
   const [pending,setPending] = useState<LeaveRequest[]>([]);
   const [holidays,setHolidays] = useState<Holiday[]>([]);
+  const [balances,setBalances] = useState<LeaveBalance[]>([]);
   const [type,setType] = useState("CASUAL");
   const [start,setStart] = useState(today());
   const [end,setEnd] = useState(today());
@@ -36,11 +38,12 @@ export default function LeavePage() {
   const load = useCallback(async()=>{
     if(!token) return;
     try {
-      const [mine, days] = await Promise.all([
+      const [mine, days, currentBalances] = await Promise.all([
         apiRequest<LeaveRequest[]>("/leave/requests/me",token),
-        apiRequest<Holiday[]>("/leave/holidays",token)
+        apiRequest<Holiday[]>("/leave/holidays",token),
+        apiRequest<LeaveBalance[]>("/leave/balances/me",token)
       ]);
-      setItems(mine); setHolidays(days);
+      setItems(mine); setHolidays(days); setBalances(currentBalances);
       if(canReview) setPending(await apiRequest<LeaveRequest[]>("/leave/requests/pending",token));
     } catch(e) { setError((e as {message?:string}).message || "Leave data load nahi hua."); }
   },[token,canReview]);
@@ -73,10 +76,14 @@ export default function LeavePage() {
 
   if(!token) return <main className="login-required"><h1>Sign in required</h1><Link href="/login" className="employee-primary">Go to login</Link></main>;
   return <main className="app-shell">
-    <aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">WORKSPACE</p><Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link><Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link><Link className="side-link selected" href="/leave">▤ <span>Leave & Holidays</span></Link><div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div></aside>
+    <aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">WORKSPACE</p><Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link><Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link><Link className="side-link selected" href="/leave">▤ <span>Leave & Holidays</span></Link>{canCreateHoliday&&<Link className="side-link" href="/leave/policies">⚙ <span>Leave Policies</span></Link>}<div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div></aside>
     <section className="main-area">
       <header className="top-header"><div><span className="overline">TIME OFF MANAGEMENT</span><h1>Leave & Holidays</h1></div><Link href="/dashboard" className="back-link">← Dashboard</Link></header>
       {message&&<p className="employee-form-message">{message}</p>}{error&&<p className="api-error" role="alert">{error}</p>}
+      <section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
+        <h2>My leave balance</h2>
+        {balances.length===0?<p>Leave balances abhi configured nahi hain. HR se leave policy set karwayein.</p>:<div className="employee-live-list">{balances.map(b=><div className="employee-live-row" key={b.id}><span><b>{b.leaveType}</b><small>Opening {b.openingBalance} · Carry forward {b.carriedForward} · Accrued {b.accrued.toFixed(2)} · Used {b.used}</small></span><span><b>{b.available.toFixed(2)} days</b><small>Available</small></span></div>)}</div>}
+      </section>
       <section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
         <h2>Apply for leave</h2><p>Dates inclusive calendar days ke hisaab se count hongi. Half-day sirf ek date ke liye hai. Reason kam se kam 5 characters ka hona chahiye.</p>
         <form onSubmit={submit} className="employee-form-grid">
