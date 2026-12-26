@@ -28,6 +28,8 @@ export class AdvancedLeaveController {
  myBalances(@CurrentUser() user:AuthenticatedUser){return this.advanced.myBalances(user);}
  @Get('balances') @Roles(...HR) @Permissions('leave.balance.read')
  balances(){return this.advanced.allBalances();}
+ @Get('balances/reconciliation') @Roles(...HR) @Permissions('leave.balance.read')
+ reconcileBalances(){return this.advanced.reconcileBalances();}
  @Post('balances/adjust') @Roles(...HR) @Permissions('leave.balance.adjust')
  adjust(@Body() dto:AdjustLeaveBalanceDto,@CurrentUser() user:AuthenticatedUser){return this.advanced.adjust(dto,user);}
 }
