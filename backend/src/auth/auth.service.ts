@@ -101,4 +101,20 @@ export class AuthService {
       user: { id: user.id, email: user.email, roles },
     };
   }
+  async logout(userId: string, ipAddress?: string, userAgent?: string) {
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } }),
+      this.prisma.auditLog.create({
+        data: {
+          actorUserId: userId,
+          action: 'AUTH_LOGOUT',
+          entityType: 'User',
+          entityId: userId,
+          ipAddress,
+          userAgent,
+        },
+      }),
+    ]);
+    return { success: true, message: 'Signed out successfully' };
+  }
 }
