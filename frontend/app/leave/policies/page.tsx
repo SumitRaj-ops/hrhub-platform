@@ -1,0 +1,46 @@
+"use client";
+import Link from "next/link";
+import { FormEvent,useCallback,useEffect,useState } from "react";
+import { apiRequest } from "../../../lib/api";
+import { useAuth } from "../../../context/auth-context";
+type Policy={id?:string;leaveType:string;annualEntitlement:number;accrualMethod:"MONTHLY"|"ANNUAL";carryForwardLimit:number;includeWeeklyOffs:boolean;includeHolidays:boolean;allowNegativeBalance:boolean;requiresApproval:boolean;isActive:boolean};
+type Balance={id:string;employeeId:string;leaveType:string;year:number;openingBalance:number;carriedForward:number;accrued:number;used:number;adjustments:number;available:number;employee?:{employeeCode:string;firstName:string;lastName?:string|null}};
+const TYPES=["CASUAL","SICK","EARNED","UNPAID","OTHER"];
+const blank=(type:string):Policy=>({leaveType:type,annualEntitlement:0,accrualMethod:"MONTHLY",carryForwardLimit:0,includeWeeklyOffs:false,includeHolidays:false,allowNegativeBalance:false,requiresApproval:true,isActive:true});
+export default function LeavePoliciesPage(){
+ const {token,user}=useAuth();const roles=user?.roles||[];const isHr=roles.some(r=>["Super Admin","HR Admin","HR Executive"].includes(r));
+ const [policies,setPolicies]=useState<Policy[]>([]);const [balances,setBalances]=useState<Balance[]>([]);const [weekly,setWeekly]=useState<number[]>([0,6]);
+ const [form,setForm]=useState<Policy>(blank("CASUAL"));const [employeeId,setEmployeeId]=useState("");const [adjustType,setAdjustType]=useState("CASUAL");const [amount,setAmount]=useState("1");const [reason,setReason]=useState("");
+ const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
+ const load=useCallback(async()=>{if(!token)return;try{const [p,c,b]=await Promise.all([apiRequest<Policy[]>("/leave/policies",token),apiRequest<{weeklyOffDays:number[]}>("/leave/calendar-settings",token),apiRequest<Balance[]>("/leave/balances",token)]);setPolicies(p);setWeekly(c.weeklyOffDays);setBalances(b);if(p.length&&!p.some(x=>x.leaveType===form.leaveType))setForm(p[0]);}catch(e){setError((e as {message?:string}).message||"Leave policy load nahi hui.");}},[token]);
+ useEffect(()=>{if(isHr)void load();},[load,isHr]);
+ async function send(path:string,method:string,body:unknown){if(!token)return;setBusy(true);setError("");setMessage("");try{await apiRequest(path,token,{method,body:JSON.stringify(body)});setMessage("Changes save ho gaye.");await load();}catch(e){setError((e as {message?:string}).message||"Save nahi hua.");}finally{setBusy(false);}}
+ async function savePolicy(e:FormEvent){e.preventDefault();await send("/leave/policies","POST",form);}
+ async function saveCalendar(e:FormEvent){e.preventDefault();await send("/leave/calendar-settings","PATCH",{weeklyOffDays:weekly});}
+ async function adjust(e:FormEvent){e.preventDefault();await send("/leave/balances/adjust","POST",{employeeId,leaveType:adjustType,amount:Number(amount),reason});setReason("");}
+ if(!token)return <main className="login-required"><h1>Sign in required</h1><Link href="/login">Go to login</Link></main>;
+ if(!isHr)return <main className="login-required"><h1>Access restricted</h1><Link href="/leave">Back to Leave</Link></main>;
+ const field:React.CSSProperties={width:"100%",padding:11,border:"1px solid #d9deea",borderRadius:9,marginTop:6,font:"inherit"};
+ const button:React.CSSProperties={background:"#263b80",color:"#fff",border:0,borderRadius:9,padding:"10px 14px",fontWeight:600,cursor:"pointer"};
+ const card:React.CSSProperties={background:"#fff",border:"1px solid #e5e9f1",borderRadius:14,padding:18,marginBottom:16};
+ const label=(n:number)=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][n];
+ return <main className="app-shell"><aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">TIME OFF MANAGEMENT</p><Link className="side-link" href="/leave">▤ <span>Leave & Holidays</span></Link><Link className="side-link selected" href="/leave/policies">⚙ <span>Leave Policies</span></Link></aside><section className="main-area">
+ <header className="top-header"><div><span className="overline">POLICY ADMINISTRATION</span><h1>Leave Policies & Balances</h1></div><Link href="/leave" className="back-link">← Leave & Holidays</Link></header>
+ {error&&<p className="api-error" role="alert">{error}</p>}{message&&<p style={{color:"#167447"}}>{message}</p>}
+ <section style={card}><h2>Leave policy configuration</h2><p>Entitlement, accrual and carry-forward company policy yahan set karein.</p><form onSubmit={savePolicy} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12}}>
+ <label>Leave type<select style={field} value={form.leaveType} onChange={e=>setForm(policies.find(x=>x.leaveType===e.target.value)||blank(e.target.value))}>{TYPES.map(t=><option key={t}>{t}</option>)}</select></label>
+ <label>Annual entitlement (days)<input type="number" min="0" max="365" step="0.5" style={field} value={form.annualEntitlement} onChange={e=>setForm({...form,annualEntitlement:Number(e.target.value)})}/></label>
+ <label>Accrual method<select style={field} value={form.accrualMethod} onChange={e=>setForm({...form,accrualMethod:e.target.value as "MONTHLY"|"ANNUAL"})}><option value="MONTHLY">Monthly accrual</option><option value="ANNUAL">Annual credit</option></select></label>
+ <label>Carry-forward limit (days)<input type="number" min="0" max="365" step="0.5" style={field} value={form.carryForwardLimit} onChange={e=>setForm({...form,carryForwardLimit:Number(e.target.value)})}/></label>
+ <label><input type="checkbox" checked={form.includeWeeklyOffs} onChange={e=>setForm({...form,includeWeeklyOffs:e.target.checked})}/> Count weekly offs as leave days</label>
+ <label><input type="checkbox" checked={form.includeHolidays} onChange={e=>setForm({...form,includeHolidays:e.target.checked})}/> Count holidays as leave days</label>
+ <label><input type="checkbox" checked={form.allowNegativeBalance} onChange={e=>setForm({...form,allowNegativeBalance:e.target.checked})}/> Allow negative balance</label>
+ <label><input type="checkbox" checked={form.requiresApproval} onChange={e=>setForm({...form,requiresApproval:e.target.checked})}/> Approval required</label>
+ <label><input type="checkbox" checked={form.isActive} onChange={e=>setForm({...form,isActive:e.target.checked})}/> Policy active</label>
+ <div style={{alignSelf:"end"}}><button style={button} disabled={busy}>Save policy</button></div></form>
+ <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:16}}>{policies.map(p=><button key={p.leaveType} style={{...button,background:form.leaveType===p.leaveType?"#263b80":"#68738d"}} onClick={()=>setForm(p)}>{p.leaveType}</button>)}</div></section>
+ <section style={card}><h2>Working week / weekly offs</h2><p>0 = Sunday, 6 = Saturday.</p><form onSubmit={saveCalendar}><div style={{display:"flex",gap:12,flexWrap:"wrap"}}>{[0,1,2,3,4,5,6].map(d=><label key={d}><input type="checkbox" checked={weekly.includes(d)} onChange={e=>setWeekly(e.target.checked?[...weekly,d]:weekly.filter(x=>x!==d))}/> {label(d)}</label>)}</div><button style={{...button,marginTop:14}} disabled={busy}>Save working week</button></form></section>
+ <section style={card}><h2>Manual balance adjustment</h2><form onSubmit={adjust} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12}}><label>Employee ID<input required style={field} value={employeeId} onChange={e=>setEmployeeId(e.target.value)} placeholder="Employee UUID"/></label><label>Leave type<select style={field} value={adjustType} onChange={e=>setAdjustType(e.target.value)}>{TYPES.map(t=><option key={t}>{t}</option>)}</select></label><label>Adjustment (+/- days)<input required type="number" step="0.5" min="-365" max="365" style={field} value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Reason<input required minLength={5} style={field} value={reason} onChange={e=>setReason(e.target.value)}/></label><div style={{alignSelf:"end"}}><button style={button} disabled={busy}>Adjust balance</button></div></form></section>
+ <section style={card}><h2>Employee leave balances</h2>{!balances.length?<p>Balances tabhi dikhenge jab active leave policies configured hongi.</p>:<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr>{["Employee","Type","Opening","Carry","Accrued","Used","Adjustment","Available"].map(x=><th key={x} style={{textAlign:"left",padding:9,borderBottom:"1px solid #ddd"}}>{x}</th>)}</tr></thead><tbody>{balances.map(b=><tr key={b.id}><td style={{padding:9,borderBottom:"1px solid #eee"}}>{b.employee?.employeeCode} · {b.employee?.firstName}</td><td>{b.leaveType}</td><td>{b.openingBalance}</td><td>{b.carriedForward}</td><td>{b.accrued.toFixed(2)}</td><td>{b.used}</td><td>{b.adjustments}</td><td><b>{b.available.toFixed(2)}</b></td></tr>)}</tbody></table></div>}</section>
+ <footer className="page-footer">HR Hub Services · Leave policy, calendar and balance administration</footer></section></main>;
+}
