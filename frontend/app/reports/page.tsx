@@ -1,0 +1,27 @@
+"use client";
+import Link from "next/link";
+import {useCallback,useEffect,useState} from "react";
+import {apiRequest} from "../../lib/api";
+import {useAuth} from "../../context/auth-context";
+type CountRow={status:string;count:number;total?:number};
+type Report={generatedAt:string;employees:{total:number;active:number;departments:number;byStatus:CountRow[]};attendance:{last30Days:number;byStatus:CountRow[]};leave:{pending:number;byStatus:CountRow[]};payroll:{recentRuns:{id:string;month:number;year:number;status:string;employeeCount:number;gross:number;deductions:number;net:number}[]};expenses:{byStatus:CountRow[]};assets:{byStatus:CountRow[]};tasks:{byStatus:CountRow[]};recruitment:{openJobs:number;totalCandidates:number}};
+const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+const month=(m:number)=>new Date(2000,m-1,1).toLocaleString("en-IN",{month:"short"});
+export default function ReportsPage(){
+ const {token}=useAuth();const [data,setData]=useState<Report|null>(null);const [error,setError]=useState("");const [loading,setLoading]=useState(false);
+ const load=useCallback(async()=>{if(!token)return;setLoading(true);try{setData(await apiRequest<Report>("/reports/overview",token));setError("");}catch(e){setError((e as {message?:string}).message||"Report load nahi hua.");}finally{setLoading(false);}},[token]);
+ useEffect(()=>{void load();},[load]);
+ if(!token)return <main className="login-required"><h1>Sign in required</h1><Link href="/login">Go to login</Link></main>;
+ const panel:React.CSSProperties={background:"#fff",border:"1px solid #e5e9f1",borderRadius:14,padding:18,marginBottom:16};
+ const stat:React.CSSProperties={...panel,margin:0};
+ const pill:React.CSSProperties={display:"inline-flex",padding:"5px 9px",borderRadius:20,background:"#eef2fb",fontSize:12,margin:"3px 5px 3px 0"};
+ const rows=(items:CountRow[])=>items.length?items.map(x=><span key={x.status} style={pill}>{x.status.replaceAll("_"," ")}: <b>{x.count}</b>{x.total!==undefined?" · "+money(x.total):""}</span>):<span style={{color:"#687386"}}>No records</span>;
+ return <main className="app-shell"><aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">WORKSPACE</p><Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link><Link className="side-link" href="/employees">♙ <span>Employees</span></Link><Link className="side-link" href="/notifications">♢ <span>Notifications</span></Link><Link className="side-link selected" href="/reports">▥ <span>Reports & Analytics</span></Link></aside>
+ <section className="main-area"><header className="top-header"><div><span className="overline">BUSINESS INTELLIGENCE</span><h1>Reports & Analytics</h1></div><button onClick={()=>void load()} disabled={loading} style={{background:"#263b80",color:"#fff",border:0,borderRadius:9,padding:"9px 13px",fontWeight:600}}>{loading?"Refreshing…":"Refresh reports"}</button></header>
+ {error&&<p className="api-error" role="alert">{error}</p>}{!data&&!error&&<p>Loading reports…</p>}
+ {data&&<><p style={{color:"#687386",fontSize:13}}>Generated: {new Date(data.generatedAt).toLocaleString("en-IN")}</p>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12,marginBottom:16}}><section style={stat}><small>TOTAL EMPLOYEES</small><h2>{data.employees.total}</h2><small>{data.employees.active} active</small></section><section style={stat}><small>DEPARTMENTS</small><h2>{data.employees.departments}</h2></section><section style={stat}><small>ATTENDANCE · 30 DAYS</small><h2>{data.attendance.last30Days}</h2></section><section style={stat}><small>PENDING LEAVES</small><h2>{data.leave.pending}</h2></section><section style={stat}><small>OPEN JOBS</small><h2>{data.recruitment.openJobs}</h2><small>{data.recruitment.totalCandidates} candidates</small></section></div>
+ <section style={panel}><h2>Employees</h2>{rows(data.employees.byStatus)}</section><section style={panel}><h2>Attendance · Last 30 days</h2>{rows(data.attendance.byStatus)}</section><section style={panel}><h2>Leave requests</h2>{rows(data.leave.byStatus)}</section><section style={panel}><h2>Expenses</h2>{rows(data.expenses.byStatus)}</section><section style={panel}><h2>Assets</h2>{rows(data.assets.byStatus)}</section><section style={panel}><h2>Tasks</h2>{rows(data.tasks.byStatus)}</section>
+ <section style={panel}><h2>Recent payroll runs</h2>{!data.payroll.recentRuns.length?<p>No payroll runs yet.</p>:<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr>{["Period","Status","Employees","Gross","Deductions","Net"].map(x=><th key={x} style={{textAlign:"left",padding:9,borderBottom:"1px solid #e5e9f1"}}>{x}</th>)}</tr></thead><tbody>{data.payroll.recentRuns.map(r=><tr key={r.id}>{[month(r.month)+" "+r.year,r.status,String(r.employeeCount),money(r.gross),money(r.deductions),money(r.net)].map((x,i)=><td key={i} style={{padding:9,borderBottom:"1px solid #eef0f4",whiteSpace:"nowrap"}}>{x}</td>)}</tr>)}</tbody></table></div>}</section></>}
+ <footer className="page-footer">HR Hub Services · Management reporting</footer></section></main>;
+}
