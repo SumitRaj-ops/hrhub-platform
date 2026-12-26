@@ -54,27 +54,53 @@ export class PayrollService {
     });
     if (!employees.length) throw new ConflictException('No active employees have an effective salary structure for this period');
 
-    // Attendance is captured as a transparent payslip summary only. It does not
-    // automatically reduce salary because work calendars and unpaid-day policy
-    // have not yet been configured and approved.
+    // Snapshot the configured work calendar and completed working minutes.
+    // These metrics are informational; salary deductions remain policy-controlled.
     const periodStart = new Date(Date.UTC(dto.year, dto.month - 1, 1));
+    const policy = await this.prisma.attendancePolicy.findUnique({ where: { id: 'default' } });
+    const standardWorkMinutes = policy?.standardWorkMinutes ?? 480;
+    const weeklyOffSet = new Set(policy?.weeklyOffDays ?? [0, 6]);
+    const holidayRows = await this.prisma.holiday.findMany({
+      where: { holidayDate: { gte: periodStart, lte: periodEnd } },
+      select: { holidayDate: true },
+    });
+    const holidaySet = new Set(holidayRows.map((h) => h.holidayDate.toISOString().slice(0, 10)));
+    let scheduledWorkDays = 0;
+    let weeklyOffDays = 0;
+    const monthDays = new Date(Date.UTC(dto.year, dto.month, 0)).getUTCDate();
+    for (let day = 1; day <= monthDays; day++) {
+      const date = new Date(Date.UTC(dto.year, dto.month - 1, day));
+      if (weeklyOffSet.has(date.getUTCDay())) weeklyOffDays += 1;
+      else if (!holidaySet.has(date.toISOString().slice(0, 10))) scheduledWorkDays += 1;
+    }
     const attendanceRecords = await this.prisma.attendance.findMany({
       where: {
         employeeId: { in: employees.map((employee) => employee.id) },
         workDate: { gte: periodStart, lte: periodEnd },
       },
-      select: { employeeId: true, status: true },
+      select: {
+        employeeId: true, status: true, checkInAt: true, checkOutAt: true,
+        breaks: { select: { startedAt: true, endedAt: true } },
+      },
     });
-    const attendanceByEmployee = new Map<string, { attendanceDays: number; presentDays: number; lateDays: number; halfDays: number; absentDays: number }>();
+    const attendanceByEmployee = new Map<string, { attendanceDays: number; presentDays: number; lateDays: number; halfDays: number; absentDays: number; workedMinutes: number }>();
     for (const record of attendanceRecords) {
       const summary = attendanceByEmployee.get(record.employeeId) ?? {
-        attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
+        attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0, workedMinutes: 0,
       };
       summary.attendanceDays += 1;
       if (record.status === 'PRESENT') summary.presentDays += 1;
       if (record.status === 'LATE') summary.lateDays += 1;
       if (record.status === 'HALF_DAY') summary.halfDays += 1;
       if (record.status === 'ABSENT') summary.absentDays += 1;
+      if (record.checkOutAt && record.checkOutAt > record.checkInAt) {
+        const elapsed = Math.floor((record.checkOutAt.getTime() - record.checkInAt.getTime()) / 60000);
+        const breakMinutes = record.breaks.reduce((total, item) => {
+          const breakEnd = item.endedAt ?? record.checkOutAt!;
+          return total + Math.max(0, Math.floor((breakEnd.getTime() - item.startedAt.getTime()) / 60000));
+        }, 0);
+        summary.workedMinutes += Math.max(0, elapsed - breakMinutes);
+      }
       attendanceByEmployee.set(record.employeeId, summary);
     }
 
@@ -143,10 +169,10 @@ export class PayrollService {
       const net = gross + reimbursements - deductions;
       if (net < 0) throw new ConflictException(`Deductions exceed gross salary for employee ${employee.employeeCode}`);
       const attendance = attendanceByEmployee.get(employee.id) ?? {
-        attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
+        attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0, workedMinutes: 0,
       };
       const approvedLeaveDays = leaveByEmployee.get(employee.id) ?? 0;
-      return { employeeId: employee.id, basic, hra, otherEarnings: otherEarningsTotal, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, reimbursements, loanRows: loanByEmployee.get(employee.id) ?? [], claimRows: claimsByEmployee.get(employee.id) ?? [], ...attendance };
+      return { employeeId: employee.id, basic, hra, otherEarnings: otherEarningsTotal, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, reimbursements, scheduledWorkDays, weeklyOffDays, standardWorkMinutes, loanRows: loanByEmployee.get(employee.id) ?? [], claimRows: claimsByEmployee.get(employee.id) ?? [], ...attendance };
     });
     const round = (value: number) => new Prisma.Decimal(value.toFixed(2));
     try {
@@ -166,6 +192,8 @@ export class PayrollService {
               otherDeductions: round(row.otherDeductions), totalDeductions: round(row.deductions), netSalary: round(row.net),
               attendanceDays: row.attendanceDays, presentDays: row.presentDays, lateDays: row.lateDays,
               halfDays: row.halfDays, absentDays: row.absentDays, approvedLeaveDays: row.approvedLeaveDays,
+              scheduledWorkDays: row.scheduledWorkDays, weeklyOffDays: row.weeklyOffDays,
+              standardWorkMinutes: row.standardWorkMinutes, workedMinutes: row.workedMinutes,
             })) },
           },
           include: { _count: { select: { payslips: true } } },
