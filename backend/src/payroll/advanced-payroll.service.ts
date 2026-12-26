@@ -27,6 +27,26 @@ export class AdvancedPayrollService {
    return row;
   }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('Salary component code already exists');throw e;}
  }
+ async assignStructureComponents(employeeId:string,items:Array<{componentId:string;amount:number}>,actor:AuthenticatedUser){
+  const structure=await this.prisma.salaryStructure.findFirst({where:{employeeId,isActive:true},orderBy:{effectiveFrom:'desc'}});
+  if(!structure)throw new NotFoundException('Active salary structure not found');
+  const ids=items.map(x=>x.componentId);
+  if(new Set(ids).size!==ids.length)throw new BadRequestException('Duplicate salary components are not allowed');
+  const components=ids.length?await this.prisma.salaryComponent.findMany({where:{id:{in:ids},isActive:true}}):[];
+  if(components.length!==ids.length)throw new BadRequestException('One or more salary components are invalid or inactive');
+  for(const item of items){if(!Number.isFinite(item.amount)||item.amount<0||item.amount>100000000)throw new BadRequestException('Component amount must be between 0 and 100000000');}
+  return this.prisma.$transaction(async tx=>{
+   await tx.salaryStructureComponent.deleteMany({where:{salaryStructureId:structure.id}});
+   if(items.length)await tx.salaryStructureComponent.createMany({data:items.map(item=>({salaryStructureId:structure.id,componentId:item.componentId,amount:new Prisma.Decimal(item.amount)}))});
+   await tx.auditLog.create({data:{actorUserId:actor.userId,action:'SALARY_COMPONENTS_ASSIGNED',entityType:'SalaryStructure',entityId:structure.id,metadata:{employeeId,count:items.length}}});
+   return tx.salaryStructureComponent.findMany({where:{salaryStructureId:structure.id},include:{component:true},orderBy:{component:{sortOrder:'asc'}}});
+  });
+ }
+ async getStructureComponents(employeeId:string){
+  const structure=await this.prisma.salaryStructure.findFirst({where:{employeeId,effectiveFrom:{lte:new Date()}},orderBy:{effectiveFrom:'desc'}});
+  if(!structure)throw new NotFoundException('Salary structure not found');
+  return this.prisma.salaryStructureComponent.findMany({where:{salaryStructureId:structure.id},include:{component:true},orderBy:{component:{sortOrder:'asc'}}});
+ }
  async createLoan(dto:CreateLoanDto,actor:AuthenticatedUser){
   const emp=await this.employee(actor);
   const principal=new Prisma.Decimal(dto.principal), installment=new Prisma.Decimal(dto.monthlyInstallment);
