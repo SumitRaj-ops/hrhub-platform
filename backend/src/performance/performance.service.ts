@@ -16,7 +16,7 @@ export class PerformanceService {
     const employee=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true}});
     if(!manager&&!employee) throw new ForbiddenException('Employee profile is not linked');
     const rows=await this.prisma.performanceReview.findMany({
-      where:manager?undefined:{employeeId:employee!.id},
+      where:manager?undefined:{OR:[{employeeId:employee!.id},{participants:{some:{reviewerEmployeeId:employee!.id}}}]},
       include:{employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},reviewer:{select:{id:true,firstName:true,lastName:true}},goals:true,participants:{include:{reviewerEmployee:{select:{id:true,employeeCode:true,firstName:true,lastName:true}}},orderBy:{createdAt:'asc'}}},
       orderBy:{periodEnd:'desc'}
     });
