@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { EmploymentStatus, PayrollStatus, Prisma } from '@prisma/client';
+import { EmploymentStatus, LeaveStatus, PayrollStatus, Prisma } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePayrollRunDto } from './dto/create-payroll-run.dto';
@@ -76,6 +76,24 @@ export class PayrollService {
       attendanceByEmployee.set(record.employeeId, summary);
     }
 
+    const approvedLeaves = await this.prisma.leaveRequest.findMany({
+      where: {
+        employeeId: { in: employees.map((employee) => employee.id) },
+        status: LeaveStatus.APPROVED,
+        startDate: { lte: periodEnd },
+        endDate: { gte: periodStart },
+      },
+      select: { employeeId: true, startDate: true, endDate: true, isHalfDay: true },
+    });
+    const leaveByEmployee = new Map<string, number>();
+    for (const leave of approvedLeaves) {
+      const start = leave.startDate > periodStart ? leave.startDate : periodStart;
+      const end = leave.endDate < periodEnd ? leave.endDate : periodEnd;
+      const overlapDays = Math.floor((Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()) - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())) / 86400000) + 1;
+      const days = leave.isHalfDay ? 0.5 : Math.max(0, overlapDays);
+      leaveByEmployee.set(leave.employeeId, (leaveByEmployee.get(leave.employeeId) ?? 0) + days);
+    }
+
     const rows = employees.map((employee) => {
       const salary = employee.salaryStructure!;
       const basic = Number(salary.basicSalary);
@@ -110,7 +128,7 @@ export class PayrollService {
               grossSalary: round(row.gross), pfDeduction: round(row.pf), esiDeduction: round(row.esi),
               otherDeductions: round(row.otherDeductions), totalDeductions: round(row.deductions), netSalary: round(row.net),
               attendanceDays: row.attendanceDays, presentDays: row.presentDays, lateDays: row.lateDays,
-              halfDays: row.halfDays, absentDays: row.absentDays,
+              halfDays: row.halfDays, absentDays: row.absentDays, approvedLeaveDays: row.approvedLeaveDays,
             })) },
           },
           include: { _count: { select: { payslips: true } } },
