@@ -40,7 +40,9 @@ export class ExpensesService {
       const row=await tx.expense.findUnique({where:{id},include:{submittedBy:{select:{id:true}}}});
       if(!row) throw new NotFoundException('Expense not found');
       if(row.status!=='PENDING') throw new ConflictException('Only pending expenses can be approved or rejected');
-      const updated=await tx.expense.update({where:{id},data:{status:dto.status,decisionNote:dto.decisionNote?.trim()||null,reviewedById:actor.userId,reviewedAt:new Date()}});
+      const changed=await tx.expense.updateMany({where:{id,status:'PENDING'},data:{status:dto.status,decisionNote:dto.decisionNote?.trim()||null,reviewedById:actor.userId,reviewedAt:new Date()}});
+      if(changed.count!==1) throw new ConflictException('Expense status changed; refresh and try again');
+      const updated=await tx.expense.findUniqueOrThrow({where:{id}});
       await tx.auditLog.create({data:{actorUserId:actor.userId,action:'EXPENSE_'+dto.status,entityType:'Expense',entityId:id}});
       await tx.notification.create({data:{userId:row.submittedById,title:dto.status==='APPROVED'?'Expense approved':'Expense rejected',message:dto.decisionNote?.trim()||`Your ${row.category} expense request was ${dto.status.toLowerCase()}.`,type:'EXPENSE',link:'/expenses'}});
       return updated;
@@ -51,7 +53,9 @@ export class ExpensesService {
       const row=await tx.expense.findUnique({where:{id},select:{id:true,status:true,submittedById:true,category:true}});
       if(!row) throw new NotFoundException('Expense not found');
       if(row.status!=='APPROVED') throw new ConflictException('Only approved expenses can be marked paid');
-      const updated=await tx.expense.update({where:{id},data:{status:'PAID',paidAt:new Date()}});
+      const changed=await tx.expense.updateMany({where:{id,status:'APPROVED'},data:{status:'PAID',paidAt:new Date()}});
+      if(changed.count!==1) throw new ConflictException('Expense status changed; refresh and try again');
+      const updated=await tx.expense.findUniqueOrThrow({where:{id}});
       await tx.auditLog.create({data:{actorUserId:actor.userId,action:'EXPENSE_MARKED_PAID',entityType:'Expense',entityId:id}});
       await tx.notification.create({data:{userId:row.submittedById,title:'Expense reimbursed',message:`Your ${row.category} expense has been marked as paid.`,type:'EXPENSE',link:'/expenses'}});
       return updated;
