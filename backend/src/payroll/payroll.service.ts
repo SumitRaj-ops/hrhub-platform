@@ -111,14 +111,32 @@ export class PayrollService {
   }
 
   async markPaid(id: string, actor: AuthenticatedUser) {
-    const run = await this.prisma.payrollRun.findUnique({ where: { id } });
+    const run = await this.prisma.payrollRun.findUnique({
+      where: { id },
+      include: { payslips: { include: { employee: { select: { userId: true } } } } },
+    });
     if (!run) throw new NotFoundException('Payroll run not found');
     if (run.status !== PayrollStatus.APPROVED) throw new ConflictException('Only approved payroll can be marked paid');
-    const updated = await this.prisma.payrollRun.update({
-      where: { id }, data: { status: PayrollStatus.PAID, paidAt: new Date() },
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.payrollRun.update({
+        where: { id }, data: { status: PayrollStatus.PAID, paidAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: { actorUserId: actor.userId, action: 'PAYROLL_MARKED_PAID', entityType: 'PayrollRun', entityId: id },
+      });
+      const notifications = run.payslips
+        .filter((slip) => slip.employee.userId)
+        .map((slip) => ({
+          userId: slip.employee.userId!,
+          title: 'Salary credited',
+          message: `Your salary for ${run.month}/${run.year} has been marked as paid. View your payslip in Payroll.`,
+          type: 'PAYROLL',
+          link: '/payroll',
+        }));
+      if (notifications.length) await tx.notification.createMany({ data: notifications });
+      return updated;
     });
-    await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'PAYROLL_MARKED_PAID', entityType: 'PayrollRun', entityId: id } });
-    return updated;
   }
 
   listRuns() {
