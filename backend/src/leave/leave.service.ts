@@ -53,6 +53,20 @@ export class LeaveService {
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays } },
       });
+      if (employee.managerId) {
+        const manager = await tx.employee.findUnique({ where: { id: employee.managerId }, select: { userId: true } });
+        if (manager?.userId) {
+          await tx.notification.create({
+            data: {
+              userId: manager.userId,
+              title: 'New leave request',
+              message: `A team member submitted a ${dto.leaveType} leave request for ${totalDays} day(s).`,
+              type: 'LEAVE',
+              link: '/leave',
+            },
+          });
+        }
+      }
       return request;
     });
   }
@@ -98,7 +112,10 @@ export class LeaveService {
   }
 
   async decide(id: string, dto: DecideLeaveDto, actor: AuthenticatedUser) {
-    const request = await this.prisma.leaveRequest.findUnique({ where: { id } });
+    const request = await this.prisma.leaveRequest.findUnique({
+      where: { id },
+      include: { employee: { select: { userId: true } } },
+    });
     if (!request) throw new NotFoundException('Leave request not found');
     if (request.status !== LeaveStatus.PENDING) throw new ConflictException('This leave request has already been decided');
     const isHr = actor.roles.some((role) => ['Super Admin', 'HR Admin', 'HR Executive'].includes(role));
@@ -123,6 +140,17 @@ export class LeaveService {
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'LeaveRequest', entityId: id, metadata: { note: dto.note } },
       });
+      if (request.employee.userId) {
+        await tx.notification.create({
+          data: {
+            userId: request.employee.userId,
+            title: dto.decision === 'APPROVED' ? 'Leave approved' : 'Leave rejected',
+            message: dto.note?.trim() || `Your leave request was ${dto.decision.toLowerCase()}.`,
+            type: 'LEAVE',
+            link: '/leave',
+          },
+        });
+      }
       return updated;
     });
   }
