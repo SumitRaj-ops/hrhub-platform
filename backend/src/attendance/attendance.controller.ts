@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Ip, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Ip, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthenticatedUser, CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Permissions } from '../auth/decorators/permissions.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -9,6 +9,7 @@ import { AttendanceService } from './attendance.service';
 import { CheckInDto } from './dto/check-in.dto';
 import { CheckOutDto } from './dto/check-out.dto';
 import { CreateShiftDto } from './dto/create-shift.dto';
+import { UpdateShiftDto } from './dto/update-shift.dto';
 import { ListAttendanceDto } from './dto/list-attendance.dto';
 
 const HR_ROLES = ['Super Admin', 'HR Admin', 'HR Executive', 'Department Manager', 'Field Supervisor'];
@@ -42,6 +43,13 @@ export class AttendanceController {
   @Roles(...HR_ROLES)
   @Permissions('attendance.read')
   list(@Query() query: ListAttendanceDto) { return this.attendance.list(query); }
+
+  @Patch('shifts/:id')
+  @Roles(...ADMIN_ROLES)
+  @Permissions('shift.update')
+  updateShift(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateShiftDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.attendance.updateShift(id, dto, user);
+  }
 
   @Get('shifts')
   @Roles(...HR_ROLES)
