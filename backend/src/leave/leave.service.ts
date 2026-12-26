@@ -188,11 +188,28 @@ export class LeaveService {
 
   async createHoliday(dto: CreateHolidayDto, actor: AuthenticatedUser) {
     try {
-      const holiday = await this.prisma.holiday.create({
-        data: { name: dto.name, holidayDate: this.dateOnly(dto.holidayDate), isOptional: dto.isOptional, description: dto.description },
+      return await this.prisma.$transaction(async (tx) => {
+        const holiday = await tx.holiday.create({
+          data: { name: dto.name, holidayDate: this.dateOnly(dto.holidayDate), isOptional: dto.isOptional, description: dto.description },
+        });
+        await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'HOLIDAY_CREATED', entityType: 'Holiday', entityId: holiday.id } });
+        const recipients = await tx.user.findMany({
+          where: { status: 'ACTIVE', id: { not: actor.userId } },
+          select: { id: true },
+        });
+        if (recipients.length) {
+          await tx.notification.createMany({
+            data: recipients.map((recipient) => ({
+              userId: recipient.id,
+              title: 'Holiday calendar updated',
+              message: dto.name + ' has been added to the holiday calendar for ' + dto.holidayDate.slice(0, 10) + '.',
+              type: 'HOLIDAY',
+              link: '/leave',
+            })),
+          });
+        }
+        return holiday;
       });
-      await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'HOLIDAY_CREATED', entityType: 'Holiday', entityId: holiday.id } });
-      return holiday;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('This holiday already exists for that date');
