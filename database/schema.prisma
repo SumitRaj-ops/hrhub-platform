@@ -216,6 +216,7 @@ model Employee {
   expenses Expense[]
   assignedAssets Asset[]
   lifecycleCases EmployeeLifecycleCase[]
+  trainingEnrollments TrainingEnrollment[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -691,4 +692,85 @@ model EmployeeLifecycleTask {
   updatedAt   DateTime @updatedAt
 
   @@index([caseId, completedAt])
+}
+
+
+model TrainingCourse {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  category    String?
+  level       String   @default("ALL")
+  isPublished Boolean  @default(false)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  lessons     TrainingLesson[]
+  enrollments TrainingEnrollment[]
+  assessments TrainingAssessment[]
+  @@index([isPublished, category])
+}
+
+model TrainingLesson {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  title       String
+  content     String?
+  resourceUrl String?
+  sortOrder   Int      @default(0)
+  course      TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  completions TrainingLessonCompletion[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([courseId, sortOrder])
+}
+
+model TrainingEnrollment {
+  id             String   @id @default(uuid()) @db.Uuid
+  courseId       String   @db.Uuid
+  employeeId     String   @db.Uuid
+  enrolledAt     DateTime @default(now())
+  completedAt    DateTime?
+  certificateCode String? @unique
+  course         TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  lessonCompletions TrainingLessonCompletion[]
+  assessmentAttempts TrainingAssessmentAttempt[]
+  @@unique([courseId, employeeId])
+  @@index([employeeId, completedAt])
+}
+
+model TrainingLessonCompletion {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @db.Uuid
+  lessonId      String   @db.Uuid
+  completedAt   DateTime @default(now())
+  enrollment    TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson        TrainingLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  @@unique([enrollmentId, lessonId])
+}
+
+model TrainingAssessment {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  title       String
+  questions   Json
+  passMark    Int      @default(60)
+  course      TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  attempts    TrainingAssessmentAttempt[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([courseId])
+}
+
+model TrainingAssessmentAttempt {
+  id            String   @id @default(uuid()) @db.Uuid
+  assessmentId  String   @db.Uuid
+  enrollmentId  String   @db.Uuid
+  score         Int
+  passed        Boolean
+  submittedAt   DateTime @default(now())
+  assessment    TrainingAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  enrollment    TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  @@index([enrollmentId, submittedAt])
 }
