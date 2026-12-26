@@ -72,6 +72,8 @@ model User {
   status          UserStatus  @default(INVITED)
   tokenVersion    Int         @default(0)
   refreshSessions RefreshSession[]
+  attendanceReviews AttendanceRegularization[]
+  overtimeReviews OvertimeRequest[]
   lastLoginAt     DateTime?
   employee        Employee?
   userRoles       UserRole[]
@@ -205,6 +207,9 @@ model Employee {
   shift           Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   directReports   Employee[]       @relation("EmployeeManager")
   attendanceRecords Attendance[]
+  attendanceRegularizations AttendanceRegularization[]
+  overtimeRequests OvertimeRequest[]
+  compOffCredits CompOffCredit[]
   leaveRequests LeaveRequest[] @relation("LeaveApplicant")
   leaveDecisions LeaveRequest[] @relation("LeaveApprover")
   salaryStructures SalaryStructure[]
@@ -260,6 +265,7 @@ model Attendance {
   employee          Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   shift             Shift?           @relation(fields: [shiftId], references: [id], onDelete: SetNull)
   breaks            AttendanceBreak[]
+  regularizations   AttendanceRegularization[]
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -773,4 +779,72 @@ model TrainingAssessmentAttempt {
   assessment    TrainingAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   enrollment    TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   @@index([enrollmentId, submittedAt])
+}
+
+
+model AttendancePolicy {
+  id String @id @default("default")
+  standardWorkMinutes Int @default(480)
+  overtimeThresholdMinutes Int @default(30)
+  weeklyOffDays Int[] @default([0,6])
+  regularizationWindowDays Int @default(7)
+  compOffValidityDays Int @default(90)
+  updatedAt DateTime @updatedAt
+}
+
+model AttendanceRegularization {
+  id String @id @default(uuid()) @db.Uuid
+  employeeId String @db.Uuid
+  attendanceId String? @db.Uuid
+  workDate DateTime @db.Date
+  requestedCheckInAt DateTime?
+  requestedCheckOutAt DateTime?
+  reason String
+  status String @default("PENDING")
+  reviewerUserId String? @db.Uuid
+  decisionNote String?
+  reviewedAt DateTime?
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  attendance Attendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  reviewer User? @relation(fields: [reviewerUserId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([employeeId, workDate])
+  @@index([status, createdAt])
+}
+
+model OvertimeRequest {
+  id String @id @default(uuid()) @db.Uuid
+  employeeId String @db.Uuid
+  workDate DateTime @db.Date
+  startAt DateTime
+  endAt DateTime
+  requestedMinutes Int
+  approvedMinutes Int?
+  reason String
+  status String @default("PENDING")
+  reviewerUserId String? @db.Uuid
+  decisionNote String?
+  reviewedAt DateTime?
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  reviewer User? @relation(fields: [reviewerUserId], references: [id], onDelete: SetNull)
+  compOff CompOffCredit?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([employeeId, workDate])
+  @@index([status, workDate])
+}
+
+model CompOffCredit {
+  id String @id @default(uuid()) @db.Uuid
+  employeeId String @db.Uuid
+  overtimeRequestId String @unique @db.Uuid
+  creditedMinutes Int
+  expiresAt DateTime
+  usedAt DateTime?
+  status String @default("AVAILABLE")
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  overtimeRequest OvertimeRequest @relation(fields: [overtimeRequestId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([employeeId, status, expiresAt])
 }
