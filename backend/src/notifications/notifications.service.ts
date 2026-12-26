@@ -35,7 +35,7 @@ export class NotificationsService {
   return this.prisma.announcement.findMany({where:{isPublished:true,publishedAt:{lte:new Date()},OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}],audience:{in:['ALL',role]}},orderBy:{publishedAt:'desc'},take:100,include:{createdBy:{select:{email:true}}}});
  }
 
- private async notifyAnnouncement(announcementId:string,title:string,message:string,audience:string,actorUserId:string){
+ private async notifyAnnouncement(title:string,message:string,audience:string,actorUserId:string){
   const recipients=await this.prisma.user.findMany({
    where:{status:'ACTIVE',id:{not:actorUserId}},
    select:{id:true,userRoles:{select:{role:{select:{name:true}}}}},
@@ -47,7 +47,7 @@ export class NotificationsService {
   });
   if(eligible.length){
    await this.prisma.notification.createMany({
-    data:eligible.map((recipient)=>({userId:recipient.id,title:'New announcement: '+title,message,type:'ANNOUNCEMENT',link:'/notifications'})),
+    data:eligible.map((recipient)=>({userId:recipient.id,title:'New announcement: '+title,message:message.slice(0,500),type:'ANNOUNCEMENT',link:'/notifications'})),
    });
   }
   return {notified:eligible.length};
@@ -57,7 +57,7 @@ export class NotificationsService {
   const publishNow=dto.publishNow!==false;
   const row=await this.prisma.announcement.create({data:{title:dto.title.trim(),message:dto.message.trim(),audience:dto.audience||'ALL',expiresAt:dto.expiresAt?new Date(dto.expiresAt):undefined,isPublished:publishNow,publishedAt:publishNow?new Date():null,createdById:user.userId}});
   await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:publishNow?'ANNOUNCEMENT_PUBLISHED':'ANNOUNCEMENT_DRAFTED',entityType:'Announcement',entityId:row.id,metadata:{audience:row.audience}}});
-  if(publishNow)await this.notifyAnnouncement(row.id,row.title,row.message,row.audience,user.userId);
+  if(publishNow)await this.notifyAnnouncement(row.title,row.message,row.audience,user.userId);
   return row;
  }
 
@@ -67,7 +67,7 @@ export class NotificationsService {
   if(row.isPublished)return row;
   const updated=await this.prisma.announcement.update({where:{id},data:{isPublished:true,publishedAt:new Date()}});
   await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:'ANNOUNCEMENT_PUBLISHED',entityType:'Announcement',entityId:id}});
-  await this.notifyAnnouncement(updated.id,updated.title,updated.message,updated.audience,user.userId);
+  await this.notifyAnnouncement(updated.title,updated.message,updated.audience,user.userId);
   return updated;
  }
 }
