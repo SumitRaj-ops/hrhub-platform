@@ -78,11 +78,12 @@ export class PerformanceService {
     const manager=user.roles.some(r=>MANAGERS.includes(r));
     const employee=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true}});
     if(!manager&&!employee) throw new ForbiddenException('Employee profile is not linked');
-    return this.prisma.performanceObjective.findMany({
+    const rows=await this.prisma.performanceObjective.findMany({
       where:manager?undefined:{ownerEmployeeId:employee!.id},
       include:{owner:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},keyResults:{orderBy:{createdAt:'asc'}}},
       orderBy:{periodEnd:'desc'}
     });
+    return rows.map(objective=>({...objective,isOwner:employee?.id===objective.ownerEmployeeId}));
   }
   async createObjective(dto:CreateObjectiveDto,user:AuthenticatedUser) {
     if(new Date(dto.periodEnd)<new Date(dto.periodStart)) throw new BadRequestException('Objective period end must be after start');
