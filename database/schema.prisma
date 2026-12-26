@@ -75,6 +75,7 @@ model User {
   expensesSubmitted Expense[] @relation("ExpenseSubmitter")
   expensesReviewed Expense[] @relation("ExpenseReviewer")
   assetsCreated Asset[]
+  assetHistory AssetHistory[]
   notifications Notification[]
   announcementsCreated Announcement[]
   createdAt       DateTime    @default(now())
@@ -562,8 +563,25 @@ model Asset {
 
   @@index([status, category])
   @@index([assignedToId])
+  history AssetHistory[]
 }
 
+model AssetHistory {
+  id              String   @id @default(uuid()) @db.Uuid
+  assetId         String   @db.Uuid
+  actorUserId     String   @db.Uuid
+  action          String
+  fromEmployeeId  String?  @db.Uuid
+  toEmployeeId    String?  @db.Uuid
+  fromStatus      String?
+  toStatus        String?
+  note            String?
+  asset           Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  actor           User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now())
+  @@index([assetId, createdAt])
+  @@index([actorUserId, createdAt])
+}
 
 model Notification {
   id          String   @id @default(uuid()) @db.Uuid
