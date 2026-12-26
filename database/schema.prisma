@@ -85,6 +85,7 @@ model User {
   tasksCreated Task[] @relation("TaskCreator")
   taskActivities TaskActivity[]
   performanceReviewsCreated PerformanceReview[]
+  createdPerformanceObjectives PerformanceObjective[]
   expensesSubmitted Expense[] @relation("ExpenseSubmitter")
   expensesReviewed Expense[] @relation("ExpenseReviewer")
   assetsCreated Asset[]
@@ -221,8 +222,7 @@ model Employee {
   reimbursements Reimbursement[]
   documents EmployeeDocument[]
   assignedTasks Task[]
-  performanceReviews PerformanceReview[]
-  createdPerformanceObjectives PerformanceObjective[] @relation("ReviewEmployee")
+  performanceReviews PerformanceReview[] @relation("ReviewEmployee")
   performanceReviewsGiven PerformanceReview[] @relation("ReviewReviewer")
   performanceReviewParticipants PerformanceReviewParticipant[]
   performanceObjectives PerformanceObjective[]
