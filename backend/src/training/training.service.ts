@@ -18,7 +18,7 @@ export class TrainingService {
     const employee=hr?null:await this.employeeFor(user);
     const courses=await this.prisma.trainingCourse.findMany({
       where:hr?{}:{isPublished:true},
-      include:{lessons:{orderBy:{sortOrder:'asc'}},assessments:{select:{id:true,title:true,passMark:true,questions:true}},enrollments:employee?{where:{employeeId:employee.id},include:{lessonCompletions:true,assessmentAttempts:true}}:{select:{id:true,completedAt:true,certificateCode:true}}},
+      include:{lessons:{orderBy:{sortOrder:'asc'}},assessments:{select:{id:true,title:true,passMark:true,questions:true}},enrollments:employee?{where:{employeeId:employee.id},include:{employee:{select:{firstName:true,lastName:true,employeeCode:true}},lessonCompletions:true,assessmentAttempts:true}}:{select:{id:true,completedAt:true,certificateCode:true}}},
       orderBy:{createdAt:'desc'}
     });
     return courses.map(c=>({...c,assessments:c.assessments.map(a=>({...a,questions:hr?a.questions:(Array.isArray(a.questions)?a.questions.map((q:any)=>({question:q.question,options:q.options})):[])}))}));
