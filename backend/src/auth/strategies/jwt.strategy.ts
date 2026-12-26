@@ -18,13 +18,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub: string; email: string }) {
+  async validate(payload: { sub: string; email: string; tokenVersion?: number }) {
     if (!payload?.sub) throw new UnauthorizedException('Invalid access token');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       include: { userRoles: { include: { role: true } } },
     });
-    if (!user || user.status !== 'ACTIVE') {
+    if (!user || user.status !== 'ACTIVE' || payload.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException('Account is inactive or unavailable');
     }
     return {
