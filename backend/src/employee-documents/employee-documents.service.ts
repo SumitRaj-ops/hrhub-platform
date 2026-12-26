@@ -64,11 +64,30 @@ export class EmployeeDocumentsService {
   ) {
     await this.authorize(employeeId, user, true);
     if (!this.s3) throw new ServiceUnavailableException('Private document storage is not configured on the API');
-    const allowed = ALLOWED_TYPES[documentType?.toUpperCase()];
+    const normalizedType = documentType?.toUpperCase();
+    const allowed = ALLOWED_TYPES[normalizedType];
     if (!allowed || !allowed.includes(file.mimetype)) {
       throw new BadRequestException('Only PDF, JPG and PNG documents are allowed');
     }
+    if (!file?.buffer || !Number.isInteger(file.size) || file.size <= 0 || file.buffer.length !== file.size) {
+      throw new BadRequestException('The uploaded file is empty or invalid');
+    }
     if (file.size > MAX_BYTES) throw new BadRequestException('Maximum file size is 10 MB');
+
+    // Never trust the browser-supplied MIME type alone: verify the actual file signature.
+    const isPdf = file.buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    const isPng = file.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = file.buffer.length >= 3
+      && file.buffer[0] === 0xff && file.buffer[1] === 0xd8 && file.buffer[2] === 0xff;
+    const signatureMatches = file.mimetype === 'application/pdf' ? isPdf
+      : file.mimetype === 'image/png' ? isPng
+      : file.mimetype === 'image/jpeg' ? isJpeg : false;
+    if (!signatureMatches) {
+      throw new BadRequestException('File content does not match its declared PDF, JPG or PNG type');
+    }
+    if ((normalizedType === 'PDF' && !isPdf) || (normalizedType === 'IMAGE' && !(isPng || isJpeg))) {
+      throw new BadRequestException('Selected document type does not match the uploaded file');
+    }
     if (!displayName?.trim() || displayName.trim().length > 120) {
       throw new BadRequestException('Document name is required and must be 120 characters or less');
     }
