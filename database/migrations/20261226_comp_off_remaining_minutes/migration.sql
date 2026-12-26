@@ -1,0 +1,2 @@
+ALTER TABLE "CompOffCredit" ADD COLUMN "remainingMinutes" INTEGER NOT NULL DEFAULT 0;
+UPDATE "CompOffCredit" SET "remainingMinutes" = "creditedMinutes" WHERE "status" = 'AVAILABLE' AND "usedAt" IS NULL;
