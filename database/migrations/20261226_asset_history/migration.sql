@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS "AssetHistory" ("id" UUID NOT NULL DEFAULT gen_random_uuid(),"assetId" UUID NOT NULL,"actorUserId" UUID NOT NULL,"action" TEXT NOT NULL,"fromEmployeeId" UUID,"toEmployeeId" UUID,"fromStatus" TEXT,"toStatus" TEXT,"note" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,CONSTRAINT "AssetHistory_pkey" PRIMARY KEY ("id"));
+CREATE INDEX IF NOT EXISTS "AssetHistory_assetId_createdAt_idx" ON "AssetHistory"("assetId","createdAt");
+CREATE INDEX IF NOT EXISTS "AssetHistory_actorUserId_createdAt_idx" ON "AssetHistory"("actorUserId","createdAt");
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'AssetHistory_assetId_fkey') THEN ALTER TABLE "AssetHistory" ADD CONSTRAINT "AssetHistory_assetId_fkey" FOREIGN KEY ("assetId") REFERENCES "Asset"("id") ON DELETE CASCADE ON UPDATE CASCADE; END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'AssetHistory_actorUserId_fkey') THEN ALTER TABLE "AssetHistory" ADD CONSTRAINT "AssetHistory_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE; END IF; END $$;
