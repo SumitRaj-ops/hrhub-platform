@@ -52,7 +52,7 @@ export default function AttendancePage() {
   const checkedIn = !!record; const checkedOut = !!record?.checkOutAt;
   return (
     <main className="app-shell">
-      <aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">WORKSPACE</p><Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link><Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link><div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div></aside>
+      <aside className="sidebar"><Link href="/dashboard" className="brand"><span className="brand-mark">HR</span><span><b>HR HUB</b><small>SERVICES</small></span></Link><p className="side-caption">WORKSPACE</p><Link className="side-link" href="/dashboard">▦ <span>Dashboard</span></Link><Link className="side-link" href="/attendance">◷ <span>My Attendance</span></Link><Link className="side-link" href="/attendance/requests">▤ <span>Attendance Requests</span></Link><div className="sidebar-footer">{user?.email}<small><button className="logout-link" onClick={logout}>Sign out</button></small></div></aside>
       <section className="main-area">
         <header className="top-header"><div><span className="overline">TIME & ATTENDANCE</span><h1>My Attendance</h1></div><Link href="/dashboard" className="back-link">← Dashboard</Link></header>
         <div className="employee-intro"><div><h2>Today's attendance</h2><p>Record your workday check-in and check-out.</p></div><span className="preview-pill">LIVE API</span></div>
