@@ -68,6 +68,8 @@ model User {
   uploadedEmployeeDocuments EmployeeDocument[]
   jobOpeningsCreated JobOpening[]
   candidateActivities CandidateActivity[]
+  tasksCreated Task[] @relation("TaskCreator")
+  taskActivities TaskActivity[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -171,6 +173,7 @@ model Employee {
   salaryStructure SalaryStructure?
   payslips Payslip[]
   documents EmployeeDocument[]
+  assignedTasks Task[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -416,4 +419,39 @@ model CandidateActivity {
   createdAt   DateTime  @default(now())
 
   @@index([candidateId, createdAt])
+}
+
+
+model Task {
+  id           String   @id @default(uuid()) @db.Uuid
+  title        String
+  description  String?
+  priority     String   @default("MEDIUM")
+  status       String   @default("TODO")
+  dueDate      DateTime? @db.Date
+  assignedToId String   @db.Uuid
+  createdById  String   @db.Uuid
+  assignedTo   Employee @relation(fields: [assignedToId], references: [id], onDelete: Restrict)
+  createdBy    User     @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  activities   TaskActivity[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([assignedToId, status, dueDate])
+  @@index([createdById, createdAt])
+  @@index([status, priority, dueDate])
+}
+
+model TaskActivity {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  actorId   String   @db.Uuid
+  action    String
+  note      String?
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor     User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([actorId, createdAt])
 }
