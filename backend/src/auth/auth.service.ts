@@ -41,6 +41,14 @@ export class AuthService {
     await this.prisma.loginAttempt.deleteMany({
       where: { updatedAt: { lt: new Date(now - 30 * 24 * 60 * 60 * 1000) } },
     }).catch(() => undefined);
+    await this.prisma.refreshSession.deleteMany({
+      where: {
+        OR: [
+          { expiresAt: { lt: new Date(now - 30 * 24 * 60 * 60 * 1000) } },
+          { revokedAt: { lt: new Date(now - 30 * 24 * 60 * 60 * 1000) } },
+        ],
+      },
+    }).catch(() => undefined);
   }
 
   private async checkLoginLimit(keys: ReturnType<AuthService['loginKeys']>) {
@@ -89,6 +97,7 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string, ipAddress?: string, userAgent?: string) {
+    await this.cleanupOldLoginAttempts();
     if (!refreshToken || refreshToken.length > 256) throw new UnauthorizedException('Session expired. Please sign in again.');
     const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
     const session = await this.prisma.refreshSession.findUnique({
