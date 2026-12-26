@@ -22,7 +22,7 @@ Build an original HRMS with feature coverage comparable to mature products such 
 
 ## Remaining parity work — implement before final acceptance
 1. **Employee lifecycle:** onboarding checklists, document/asset issue checklist, probation tracking, confirmation, exit/clearance and final settlement workflow.
-2. **Learning & development:** course catalogue, lessons/resources, employee enrolment, completion tracking, assessments and certificates.
+2. **Learning & development:** implemented foundation — course catalogue, lessons/resources, employee self-enrolment, completion tracking, assessments and completion certificate codes; extend with richer assessments, certificate PDF templates and reporting during parity hardening.
 3. **Attendance depth:** attendance regularization requests, overtime/comp-off workflow, configurable work calendars, grace/late policy, overnight shifts, location/geofence policy controls and attendance exports. Location must only be collected with clear user action and consent.
 4. **Leave policy depth:** leave types/policies, balances, accrual/carry-forward rules, holiday/weekend calendar configuration and approval routing.
 5. **Payroll depth:** configurable earnings/deductions, reimbursements, loans/advances, payslip exports and auditable statutory configuration. PF/ESI/TDS calculations must be validated against current law and reviewed by a qualified payroll professional before real payroll use.
