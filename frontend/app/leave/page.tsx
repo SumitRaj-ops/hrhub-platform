@@ -10,7 +10,7 @@ type Holiday = { id:string; name:string; holidayDate:string; isOptional:boolean;
 type LeaveBalance = { id:string; leaveType:string; openingBalance:number; carriedForward:number; accrued:number; used:number; adjustments:number; available:number };
 const HR_ROLES = ["Super Admin","HR Admin","HR Executive","Department Manager","Field Supervisor"];
 const HR_ADMIN = ["Super Admin","HR Admin","HR Executive"];
-const TYPES = ["CASUAL","SICK","EARNED","UNPAID","OTHER"];
+const TYPES = ["CASUAL","SICK","EARNED","COMP_OFF","UNPAID","OTHER"];
 const dateLabel = (v:string) => new Date(v).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
 const today = () => new Date().toLocaleDateString("en-CA");
 
@@ -85,7 +85,7 @@ export default function LeavePage() {
         {balances.length===0?<p>Leave balances abhi configured nahi hain. HR se leave policy set karwayein.</p>:<div className="employee-live-list">{balances.map(b=><div className="employee-live-row" key={b.id}><span><b>{b.leaveType}</b><small>Opening {b.openingBalance} · Carry forward {b.carriedForward} · Accrued {b.accrued.toFixed(2)} · Used {b.used}</small></span><span><b>{b.available.toFixed(2)} days</b><small>Available</small></span></div>)}</div>}
       </section>
       <section className="employee-table-wrap" style={{padding:24,marginBottom:20}}>
-        <h2>Apply for leave</h2><p>Dates inclusive calendar days ke hisaab se count hongi. Half-day sirf ek date ke liye hai. Reason kam se kam 5 characters ka hona chahiye.</p>
+        <h2>Apply for leave</h2><p>Dates inclusive working days ke hisaab se count hongi. COMP_OFF ke liye available overtime credits use honge. Half-day sirf ek date ke liye hai.</p>
         <form onSubmit={submit} className="employee-form-grid">
           <label>Leave type<select value={type} onChange={e=>setType(e.target.value)}>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
           <label>From date<input type="date" min={today()} value={start} onChange={e=>{setStart(e.target.value);if(end<e.target.value)setEnd(e.target.value);}} required /></label>
