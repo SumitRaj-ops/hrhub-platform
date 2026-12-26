@@ -25,7 +25,7 @@ export class EmployeeLifecycleController {
   @Post()
   @Permissions('lifecycle.create')
   create(@Body() dto: CreateLifecycleCaseDto, @Query('employeeId', new ParseUUIDPipe()) employeeId: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.lifecycle.create({ ...dto, employeeId } as CreateLifecycleCaseDto, user);
+    return this.lifecycle.create(employeeId, dto, user);
   }
 
   @Patch(':caseId/tasks/:taskId')
