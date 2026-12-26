@@ -35,8 +35,8 @@ export class EmployeeLifecycleService {
     });
   }
 
-  async create(dto: CreateLifecycleCaseDto, actor: AuthenticatedUser) {
-    const employee = await this.prisma.employee.findUnique({ where: { id: (dto as any).employeeId } });
+  async create(employeeId: string, dto: CreateLifecycleCaseDto, actor: AuthenticatedUser) {
+    const employee = await this.prisma.employee.findUnique({ where: { id: employeeId } });
     if (!employee) throw new NotFoundException('Employee not found');
     const type = dto.type as LifecycleType;
     const open = await this.prisma.employeeLifecycleCase.findFirst({ where: { employeeId: employee.id, type, status: 'OPEN' }, select: { id: true } });
