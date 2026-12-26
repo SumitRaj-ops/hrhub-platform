@@ -20,7 +20,7 @@ export class PerformanceService {
       include:{employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},reviewer:{select:{id:true,firstName:true,lastName:true}},goals:true,participants:{include:{reviewerEmployee:{select:{id:true,employeeCode:true,firstName:true,lastName:true}}},orderBy:{createdAt:'asc'}}},
       orderBy:{periodEnd:'desc'}
     });
-    return rows.map(review=>({...review,participants:review.participants.map(participant=>({...participant,reviewerEmployee:participant.isAnonymous?null:participant.reviewerEmployee,reviewerLabel:participant.isAnonymous?'Anonymous':[participant.reviewerEmployee.firstName,participant.reviewerEmployee.lastName].filter(Boolean).join(' ')}))}));
+    return rows.map(review=>({...review,participants:review.participants.map(participant=>({...participant,reviewerEmployee:participant.isAnonymous?null:participant.reviewerEmployee,reviewerLabel:participant.isAnonymous?'Anonymous':[participant.reviewerEmployee.firstName,participant.reviewerEmployee.lastName].filter(Boolean).join(' '),isMine:employee?.id===participant.reviewerEmployeeId}))}));
   }
   async create(dto:CreateReviewDto,user:AuthenticatedUser) {
     if(new Date(dto.periodEnd)<new Date(dto.periodStart)) throw new BadRequestException('Review period end must be after start');
