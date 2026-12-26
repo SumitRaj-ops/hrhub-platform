@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -62,6 +62,8 @@ export class PerformanceService {
     if(review.status==='CLOSED') throw new BadRequestException('Closed reviews cannot accept participants');
     const reviewer=await this.prisma.employee.findUnique({where:{id:dto.reviewerEmployeeId},select:{id:true,employmentStatus:true}});
     if(!reviewer||reviewer.employmentStatus==='EXITED') throw new BadRequestException('Reviewer is unavailable');
+    const existing=await this.prisma.performanceReviewParticipant.findUnique({where:{reviewId_reviewerEmployeeId:{reviewId,reviewerEmployeeId:dto.reviewerEmployeeId}},select:{id:true}});
+    if(existing) throw new ConflictException('This employee is already assigned to the review');
     const participant=await this.prisma.performanceReviewParticipant.create({data:{reviewId,reviewerEmployeeId:dto.reviewerEmployeeId,reviewerType:dto.reviewerType,isAnonymous:dto.isAnonymous??false}});
     await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:'PERFORMANCE_360_PARTICIPANT_ADDED',entityType:'PerformanceReviewParticipant',entityId:participant.id}});
     return participant;
