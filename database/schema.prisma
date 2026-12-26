@@ -926,6 +926,7 @@ model EmployeeLoan {
   approvedAt    DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   @@index([employeeId, status])
   @@index([status, startYear, startMonth])
 }
@@ -946,6 +947,8 @@ model Reimbursement {
   payrollRunId  String?  @db.Uuid
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  payrollRun    PayrollRun? @relation(fields: [payrollRunId], references: [id], onDelete: SetNull)
   @@index([employeeId, status, expenseDate])
   @@index([status, createdAt])
 }
