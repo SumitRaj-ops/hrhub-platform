@@ -15,7 +15,7 @@ export class AdvancedLeaveService {
  private async balance(employeeId:string,joining:Date|null,leaveType:any,year:number,policy:any){
   const previous=await this.prisma.leaveBalance.findUnique({where:{employeeId_leaveType_year:{employeeId,leaveType,year:year-1}}});
   const carry=Math.min(Math.max(0,(previous?.openingBalance??0)+(previous?.carriedForward??0)+(previous?.accrued??0)+(previous?.adjustments??0)-(previous?.used??0)),policy?.carryForwardLimit??0);
-  const months=joining&&joining.getUTCFullYear()===year?Math.max(0,12-joining.getUTCMonth()):12;
+  const currentYear=new Date().getUTCFullYear();const months=year>currentYear?0:joining&&joining.getUTCFullYear()===year?Math.max(0,new Date().getUTCMonth()-joining.getUTCMonth()+1):year===currentYear?new Date().getUTCMonth()+1:12;
   const accrued=policy?.accrualMethod==='ANNUAL'?(months>=12?(policy.annualEntitlement??0):0):(policy?.annualEntitlement??0)*months/12;
   const row=await this.prisma.leaveBalance.upsert({where:{employeeId_leaveType_year:{employeeId,leaveType,year}},create:{employeeId,leaveType,year,carriedForward:carry,accrued},update:{accrued}});
   return {...row,available:row.openingBalance+row.carriedForward+row.accrued+row.adjustments-row.used};
