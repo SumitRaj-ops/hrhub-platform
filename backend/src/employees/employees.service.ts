@@ -10,11 +10,12 @@ const employeeSelect = {
   id: true, employeeCode: true, firstName: true, lastName: true,
   workEmail: true, phone: true, dateOfJoining: true, dateOfExit: true,
   employmentStatus: true, branchId: true, departmentId: true,
-  designationId: true, managerId: true, createdAt: true, updatedAt: true,
+  designationId: true, managerId: true, shiftId: true, createdAt: true, updatedAt: true,
   branch: { select: { id: true, name: true, code: true } },
   department: { select: { id: true, name: true, code: true } },
   designation: { select: { id: true, title: true, code: true } },
   manager: { select: { id: true, employeeCode: true, firstName: true, lastName: true } },
+  shift: { select: { id: true, name: true, code: true, startTime: true, endTime: true, isActive: true } },
 } satisfies Prisma.EmployeeSelect;
 
 @Injectable()
