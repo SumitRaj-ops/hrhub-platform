@@ -17,6 +17,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { AssetsModule } from './assets/assets.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ReportsModule } from './reports/reports.module';
+import { TrainingModule } from './training/training.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { ReportsModule } from './reports/reports.module';
     AssetsModule,
     NotificationsModule,
     ReportsModule,
+    TrainingModule,
   ],
   controllers: [HealthController],
 })
