@@ -48,6 +48,7 @@ Role/permission checks, password hashing, server-side validation, audit logs, pr
 ## Operations
 
 - Backup and restore procedure: [docs/backup-restore.md](docs/backup-restore.md).
+- Final one-pass acceptance plan: [docs/final-acceptance-test-plan.md](docs/final-acceptance-test-plan.md).
 
 ## Final acceptance checklist
 
