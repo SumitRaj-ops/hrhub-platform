@@ -61,6 +61,7 @@ model User {
   email           String      @unique
   passwordHash    String
   status          UserStatus  @default(INVITED)
+  tokenVersion    Int         @default(0)
   lastLoginAt     DateTime?
   employee        Employee?
   userRoles       UserRole[]
