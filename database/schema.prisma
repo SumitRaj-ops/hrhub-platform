@@ -74,6 +74,8 @@ model User {
   expensesSubmitted Expense[] @relation("ExpenseSubmitter")
   expensesReviewed Expense[] @relation("ExpenseReviewer")
   assetsCreated Asset[]
+  notifications Notification[]
+  announcementsCreated Announcement[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -551,4 +553,36 @@ model Asset {
 
   @@index([status, category])
   @@index([assignedToId])
+}
+
+
+model Notification {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  title       String
+  message     String
+  type        String   @default("INFO")
+  link        String?
+  readAt      DateTime?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model Announcement {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  message     String
+  audience    String   @default("ALL")
+  publishedAt DateTime?
+  expiresAt   DateTime?
+  isPublished Boolean  @default(false)
+  createdById String   @db.Uuid
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, publishedAt, expiresAt])
+  @@index([createdById, createdAt])
 }
