@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { CreateGoalDto } from './dto/create-goal.dto';
+import { CreateReviewParticipantDto } from './dto/create-review-participant.dto';
+import { SubmitReviewFeedbackDto } from './dto/submit-review-feedback.dto';
 
 const MANAGERS=['Super Admin','HR Admin','HR Executive','Department Manager'];
 @Injectable()
@@ -13,11 +15,12 @@ export class PerformanceService {
     const manager=user.roles.some(r=>MANAGERS.includes(r));
     const employee=await this.prisma.employee.findUnique({where:{userId:user.userId},select:{id:true}});
     if(!manager&&!employee) throw new ForbiddenException('Employee profile is not linked');
-    return this.prisma.performanceReview.findMany({
+    const rows=await this.prisma.performanceReview.findMany({
       where:manager?undefined:{employeeId:employee!.id},
-      include:{employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},reviewer:{select:{id:true,firstName:true,lastName:true}},goals:true},
+      include:{employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},reviewer:{select:{id:true,firstName:true,lastName:true}},goals:true,participants:{include:{reviewerEmployee:{select:{id:true,employeeCode:true,firstName:true,lastName:true}}},orderBy:{createdAt:'asc'}}},
       orderBy:{periodEnd:'desc'}
     });
+    return rows.map(review=>({...review,participants:review.participants.map(participant=>({...participant,reviewerEmployee:participant.isAnonymous?null:participant.reviewerEmployee,reviewerLabel:participant.isAnonymous?'Anonymous':[participant.reviewerEmployee.firstName,participant.reviewerEmployee.lastName].filter(Boolean).join(' ')}))}));
   }
   async create(dto:CreateReviewDto,user:AuthenticatedUser) {
     if(new Date(dto.periodEnd)<new Date(dto.periodStart)) throw new BadRequestException('Review period end must be after start');
@@ -44,6 +47,29 @@ export class PerformanceService {
       await tx.auditLog.create({data:{actorUserId:user.userId,action:'PERFORMANCE_REVIEW_UPDATED',entityType:'PerformanceReview',entityId:id,metadata:{status:dto.status}}});
       return updated;
     });
+  }
+  async addParticipant(reviewId:string,dto:CreateReviewParticipantDto,user:AuthenticatedUser) {
+    const review=await this.prisma.performanceReview.findUnique({where:{id:reviewId},select:{id:true,status:true,employeeId:true}});
+    if(!review) throw new NotFoundException('Review not found');
+    if(review.status==='CLOSED') throw new BadRequestException('Closed reviews cannot accept participants');
+    const reviewer=await this.prisma.employee.findUnique({where:{id:dto.reviewerEmployeeId},select:{id:true,employmentStatus:true}});
+    if(!reviewer||reviewer.employmentStatus==='EXITED') throw new BadRequestException('Reviewer is unavailable');
+    const participant=await this.prisma.performanceReviewParticipant.create({data:{reviewId,reviewerEmployeeId:dto.reviewerEmployeeId,reviewerType:dto.reviewerType,isAnonymous:dto.isAnonymous??false}});
+    await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:'PERFORMANCE_360_PARTICIPANT_ADDED',entityType:'PerformanceReviewParticipant',entityId:participant.id}});
+    return participant;
+  }
+  async submitFeedback(reviewId:string,dto:SubmitReviewFeedbackDto,user:AuthenticatedUser) {
+    const employee=await this.employeeFor(user);
+    const review=await this.prisma.performanceReview.findUnique({where:{id:reviewId},select:{id:true,status:true}});
+    if(!review) throw new NotFoundException('Review not found');
+    if(review.status==='CLOSED') throw new BadRequestException('This review is closed');
+    const participant=await this.prisma.performanceReviewParticipant.findFirst({where:{reviewId,reviewerEmployeeId:employee.id}});
+    if(!participant) throw new ForbiddenException('You are not assigned to this 360 review');
+    if(participant.submittedAt) throw new BadRequestException('Your feedback has already been submitted');
+    const updated=await this.prisma.performanceReviewParticipant.updateMany({where:{id:participant.id,submittedAt:null},data:{rating:dto.rating,strengths:dto.strengths,improvements:dto.improvements,feedback:dto.feedback,submittedAt:new Date()}});
+    if(updated.count!==1) throw new BadRequestException('Feedback was already submitted');
+    await this.prisma.auditLog.create({data:{actorUserId:user.userId,action:'PERFORMANCE_360_FEEDBACK_SUBMITTED',entityType:'PerformanceReviewParticipant',entityId:participant.id}});
+    return this.prisma.performanceReviewParticipant.findUnique({where:{id:participant.id},select:{id:true,reviewId:true,reviewerType:true,rating:true,submittedAt:true}});
   }
   async addGoal(id:string,dto:CreateGoalDto,user:AuthenticatedUser) {
     const review=await this.prisma.performanceReview.findUnique({where:{id},select:{id:true,status:true}});
