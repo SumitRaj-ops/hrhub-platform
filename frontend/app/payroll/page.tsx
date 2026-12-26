@@ -21,6 +21,7 @@ type Payslip = {
   lateDays: number;
   halfDays: number;
   absentDays: number;
+  approvedLeaveDays: number;
   payrollRun: { month: number; year: number; status: string; paidAt?: string | null };
 };
 
@@ -67,7 +68,7 @@ export default function PayrollPage() {
       <header className="top-header"><div><span className="overline">HR HUB SERVICES / FINANCE</span><h1>Payroll & payslips</h1></div><Link href="/dashboard" className="back-link">← Dashboard</Link></header>
       <div className="employee-intro"><div><h2>My salary records</h2><p>View approved payslips and the monthly attendance summary used during payroll processing.</p></div><span className="preview-pill">LIVE API</span></div>
 
-      <section className="payroll-note"><div><b>How attendance is used</b><p>Each payslip records attendance days, present, late, half-day and absent counts for the month. These counts are shown for transparency only and do not automatically change salary.</p></div></section>
+      <section className="payroll-note"><div><b>How attendance is used</b><p>Each payslip records attendance days, approved leave days, present, late, half-day and absent counts for the month. These counts are shown for transparency only and do not automatically change salary.</p></div></section>
 
       {loading && <p className="employee-form-message">Loading payslips…</p>}
       {error && <section className="employee-table-wrap"><p className="api-error" role="alert">{error}</p><button className="employee-primary" onClick={() => void load()}>Try again</button></section>}
@@ -81,6 +82,7 @@ export default function PayrollPage() {
           <article className="workflow-card"><span className="workflow-number">03</span><h3>Late</h3><p>{slip.lateDays}</p></article>
           <article className="workflow-card"><span className="workflow-number">04</span><h3>Half-day</h3><p>{slip.halfDays}</p></article>
           <article className="workflow-card"><span className="workflow-number">05</span><h3>Absent</h3><p>{slip.absentDays}</p></article>
+          <article className="workflow-card"><span className="workflow-number">06</span><h3>Approved leave</h3><p>{slip.approvedLeaveDays}</p></article>
         </div>
         <div className="endpoint-list">
           <code>Basic salary: {money(slip.basicSalary)}</code>
