@@ -132,16 +132,17 @@ export class PayrollService {
       const loanInstallment = (loanByEmployee.get(employee.id) ?? []).reduce((sum, loan) => sum + Number(loan.monthlyInstallment), 0);
       const reimbursements = (claimsByEmployee.get(employee.id) ?? []).reduce((sum, claim) => sum + Number(claim.amount), 0);
       const otherDeductions = Number(salary.otherDeductions) + loanInstallment;
-      const otherEarningsTotal = otherEarnings + reimbursements;
+      // Reimbursements are expense repayments, not salary earnings or taxable gross.
+      const otherEarningsTotal = otherEarnings;
       const gross = basic + hra + otherEarningsTotal;
       const deductions = pf + esi + otherDeductions;
-      const net = gross - deductions;
+      const net = gross + reimbursements - deductions;
       if (net < 0) throw new ConflictException(`Deductions exceed gross salary for employee ${employee.employeeCode}`);
       const attendance = attendanceByEmployee.get(employee.id) ?? {
         attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
       };
       const approvedLeaveDays = leaveByEmployee.get(employee.id) ?? 0;
-      return { employeeId: employee.id, basic, hra, otherEarnings: otherEarningsTotal, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, loanRows: loanByEmployee.get(employee.id) ?? [], claimRows: claimsByEmployee.get(employee.id) ?? [], ...attendance };
+      return { employeeId: employee.id, basic, hra, otherEarnings: otherEarningsTotal, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, reimbursements, loanRows: loanByEmployee.get(employee.id) ?? [], claimRows: claimsByEmployee.get(employee.id) ?? [], ...attendance };
     });
     const round = (value: number) => new Prisma.Decimal(value.toFixed(2));
     try {
@@ -156,7 +157,7 @@ export class PayrollService {
             processedAt: new Date(),
             payslips: { create: rows.map((row) => ({
               employeeId: row.employeeId,
-              basicSalary: round(row.basic), hra: round(row.hra), otherEarnings: round(row.otherEarnings),
+              basicSalary: round(row.basic), hra: round(row.hra), otherEarnings: round(row.otherEarnings), reimbursementAmount: round(row.reimbursements),
               grossSalary: round(row.gross), pfDeduction: round(row.pf), esiDeduction: round(row.esi),
               otherDeductions: round(row.otherDeductions), totalDeductions: round(row.deductions), netSalary: round(row.net),
               attendanceDays: row.attendanceDays, presentDays: row.presentDays, lateDays: row.lateDays,
