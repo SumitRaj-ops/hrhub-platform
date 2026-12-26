@@ -104,9 +104,9 @@ export class LeaveService {
       const requiredMinutes = Math.ceil(totalDays * policy.standardWorkMinutes);
       const credits = await this.prisma.compOffCredit.aggregate({
         where: { employeeId: employee.id, status: 'AVAILABLE', usedAt: null, expiresAt: { gte: endDate } },
-        _sum: { creditedMinutes: true },
+        _sum: { remainingMinutes: true },
       });
-      if ((credits._sum.creditedMinutes ?? 0) < requiredMinutes) throw new BadRequestException('Insufficient available comp-off credit for the selected dates.');
+      if ((credits._sum.remainingMinutes ?? 0) < requiredMinutes) throw new BadRequestException('Insufficient available comp-off credit for the selected dates.');
     }
     if (dto.leaveType !== 'UNPAID' && dto.leaveType !== 'COMP_OFF' && counted.policy?.isActive) {
       const available = await this.availableLeaveBalance(employee.id, dto.leaveType, counted.policy, startDate.getUTCFullYear());
