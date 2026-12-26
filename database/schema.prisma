@@ -878,6 +878,17 @@ model LeavePolicy {
   @@index([isActive])
 }
 
+model LeavePolicyHistory {
+  id             String   @id @default(uuid()) @db.Uuid
+  leaveType      LeaveType
+  version        Int
+  policySnapshot Json
+  changedById    String   @db.Uuid
+  changedAt      DateTime @default(now())
+  @@unique([leaveType, version])
+  @@index([leaveType, changedAt])
+}
+
 model LeaveCalendarSettings {
   id String @id @default("default")
   weeklyOffDays Int[] @default([0,6])
