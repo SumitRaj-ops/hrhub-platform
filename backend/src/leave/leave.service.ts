@@ -140,20 +140,6 @@ export class LeaveService {
     return this.prisma.$transaction(async (tx) => {
       const changed = await tx.leaveRequest.updateMany({ where: { id, employeeId: employee.id, status: LeaveStatus.PENDING }, data: { status: LeaveStatus.CANCELLED } });
       if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
-      if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID') {
-        const policy = await tx.leavePolicy.findUnique({ where: { leaveType: request.leaveType } });
-        if (policy?.isActive) {
-          const year = request.startDate.getUTCFullYear();
-          const balance = await tx.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } } });
-          const available = (balance?.openingBalance ?? 0) + (balance?.carriedForward ?? 0) + (balance?.accrued ?? 0) + (balance?.adjustments ?? 0) - (balance?.used ?? 0);
-          if (!policy.allowNegativeBalance && available < request.totalDays) throw new BadRequestException('Insufficient leave balance at approval time');
-          await tx.leaveBalance.upsert({
-            where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } },
-            create: { employeeId: request.employeeId, leaveType: request.leaveType, year, used: request.totalDays },
-            update: { used: { increment: request.totalDays } },
-          });
-        }
-      }
       const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'LEAVE_CANCELLED', entityType: 'LeaveRequest', entityId: id } });
       if (employee.managerId) {
@@ -221,6 +207,20 @@ export class LeaveService {
         data: { status: dto.decision, approverId: approver?.id, decisionNote: dto.note, decidedAt: new Date() },
       });
       if (changed.count !== 1) throw new ConflictException('Leave request status changed; refresh and try again');
+      if (dto.decision === 'APPROVED' && request.leaveType !== 'UNPAID') {
+        const policy = await tx.leavePolicy.findUnique({ where: { leaveType: request.leaveType } });
+        if (policy?.isActive) {
+          const year = request.startDate.getUTCFullYear();
+          const balance = await tx.leaveBalance.findUnique({ where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } } });
+          const available = (balance?.openingBalance ?? 0) + (balance?.carriedForward ?? 0) + (balance?.accrued ?? 0) + (balance?.adjustments ?? 0) - (balance?.used ?? 0);
+          if (!policy.allowNegativeBalance && available < request.totalDays) throw new BadRequestException('Insufficient leave balance at approval time');
+          await tx.leaveBalance.upsert({
+            where: { employeeId_leaveType_year: { employeeId: request.employeeId, leaveType: request.leaveType, year } },
+            create: { employeeId: request.employeeId, leaveType: request.leaveType, year, used: request.totalDays },
+            update: { used: { increment: request.totalDays } },
+          });
+        }
+      }
       const updated = await tx.leaveRequest.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: dto.decision === 'APPROVED' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED', entityType: 'LeaveRequest', entityId: id, metadata: { note: dto.note } },
