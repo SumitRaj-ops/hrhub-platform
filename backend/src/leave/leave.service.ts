@@ -65,19 +65,21 @@ export class LeaveService {
       orderBy: [{ expiresAt: 'asc' }, { createdAt: 'asc' }],
     });
     let remaining = requiredMinutes;
-    const selected: Array<{ id: string }> = [];
+    const selected: Array<{ id: string; minutes: number }> = [];
     for (const credit of credits) {
       if (remaining <= 0) break;
-      selected.push({ id: credit.id });
-      remaining -= credit.creditedMinutes;
+      const take = Math.min(credit.remainingMinutes, remaining);
+      selected.push({ id: credit.id, minutes: take });
+      remaining -= take;
     }
     if (remaining > 0) throw new BadRequestException('Insufficient comp-off credit. Required: ' + requiredMinutes + ' minutes.');
     for (const item of selected) {
       const changed = await tx.compOffCredit.updateMany({
-        where: { id: item.id, status: 'AVAILABLE', usedAt: null, expiresAt: { gte: endDate } },
-        data: { status: 'USED', usedAt: new Date() },
+        where: { id: item.id, status: 'AVAILABLE', usedAt: null, expiresAt: { gte: endDate }, remainingMinutes: { gte: item.minutes } },
+        data: { remainingMinutes: { decrement: item.minutes } },
       });
       if (changed.count !== 1) throw new ConflictException('Comp-off credit changed while processing; please retry.');
+      await tx.compOffCredit.updateMany({ where: { id: item.id, remainingMinutes: 0 }, data: { status: 'USED', usedAt: new Date() } });
     }
   }
 
