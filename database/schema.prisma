@@ -71,6 +71,7 @@ model User {
   passwordHash    String
   status          UserStatus  @default(INVITED)
   tokenVersion    Int         @default(0)
+  refreshSessions RefreshSession[]
   lastLoginAt     DateTime?
   employee        Employee?
   userRoles       UserRole[]
@@ -91,6 +92,23 @@ model User {
   updatedAt       DateTime    @updatedAt
 
   @@index([status])
+}
+
+model RefreshSession {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  tokenHash      String   @unique
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  replacedByHash String?
+  ipAddress      String?
+  userAgent      String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
 }
 
 model Role {
