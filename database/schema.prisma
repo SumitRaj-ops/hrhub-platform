@@ -313,6 +313,8 @@ model LeaveRequest {
   status       LeaveStatus @default(PENDING)
   approverId   String?     @db.Uuid
   decisionNote String?
+  currentApprovalStage String @default("MANAGER")
+  approvalSteps LeaveApprovalStep[]
   decidedAt    DateTime?
   employee     Employee    @relation("LeaveApplicant", fields: [employeeId], references: [id], onDelete: Restrict)
   approver     Employee?   @relation("LeaveApprover", fields: [approverId], references: [id], onDelete: SetNull)
@@ -324,6 +326,23 @@ model LeaveRequest {
   @@index([approverId])
 }
 
+
+model LeaveApprovalStep {
+  id          String   @id @default(uuid()) @db.Uuid
+  requestId   String   @db.Uuid
+  stage       String
+  sequence    Int
+  status      String   @default("PENDING")
+  approverId  String?  @db.Uuid
+  decisionNote String?
+  decidedAt   DateTime?
+  createdAt   DateTime @default(now())
+  request     LeaveRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approver    Employee? @relation(fields: [approverId], references: [id], onDelete: SetNull)
+  @@unique([requestId, sequence])
+  @@index([stage, status])
+  @@index([requestId, status])
+}
 
 model SalaryStructure {
   id              String   @id @default(uuid()) @db.Uuid
