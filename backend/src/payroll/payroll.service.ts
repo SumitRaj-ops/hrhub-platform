@@ -133,6 +133,7 @@ export class PayrollService {
       const reimbursements = (claimsByEmployee.get(employee.id) ?? []).reduce((sum, claim) => sum + Number(claim.amount), 0);
       const otherDeductions = Number(salary.otherDeductions) + loanInstallment;
       // Reimbursements are expense repayments, not salary earnings or taxable gross.
+      // Keep this backend source in sync with the shared Prisma schema migration for Payslip.
       const otherEarningsTotal = otherEarnings;
       const gross = basic + hra + otherEarningsTotal;
       const deductions = pf + esi + otherDeductions;
