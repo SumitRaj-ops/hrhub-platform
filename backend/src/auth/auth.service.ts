@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@n
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -10,6 +10,7 @@ export class AuthService {
   private readonly loginWindowMs = 15 * 60 * 1000;
   private readonly loginBlockMs = 15 * 60 * 1000;
   private lastAttemptCleanupAt = 0;
+  private readonly refreshSessionDays = 30;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -79,6 +80,42 @@ export class AuthService {
     });
   }
 
+  private async createRefreshSession(userId: string, ipAddress?: string, userAgent?: string) {
+    const refreshToken = randomBytes(48).toString('base64url');
+    const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
+    const expiresAt = new Date(Date.now() + this.refreshSessionDays * 24 * 60 * 60 * 1000);
+    await this.prisma.refreshSession.create({ data: { userId, tokenHash, expiresAt, ipAddress, userAgent } });
+    return { refreshToken, expiresAt };
+  }
+
+  async refresh(refreshToken: string, ipAddress?: string, userAgent?: string) {
+    if (!refreshToken || refreshToken.length > 256) throw new UnauthorizedException('Session expired. Please sign in again.');
+    const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
+    const session = await this.prisma.refreshSession.findUnique({
+      where: { tokenHash },
+      include: { user: { include: { userRoles: { include: { role: true } } } } },
+    });
+    const now = new Date();
+    if (!session || session.revokedAt || session.expiresAt <= now || session.user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Session expired. Please sign in again.');
+    }
+    const nextRefreshToken = randomBytes(48).toString('base64url');
+    const nextHash = createHash('sha256').update(nextRefreshToken).digest('hex');
+    const nextExpiresAt = new Date(now.getTime() + this.refreshSessionDays * 24 * 60 * 60 * 1000);
+    await this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshSession.updateMany({
+        where: { id: session.id, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now, replacedByHash: nextHash },
+      });
+      if (revoked.count !== 1) throw new UnauthorizedException('Session already used. Please sign in again.');
+      await tx.refreshSession.create({ data: { userId: session.userId, tokenHash: nextHash, expiresAt: nextExpiresAt, ipAddress, userAgent } });
+    });
+    const user = session.user;
+    const roles = user.userRoles.map((item) => item.role.name);
+    const { refreshToken } = await this.createRefreshSession(user.id, ipAddress, userAgent);
+    const accessToken = await this.jwt.signAsync({ sub: user.id, email: user.email, tokenVersion: user.tokenVersion, roles });
+    return { accessToken, refreshToken: nextRefreshToken, expiresIn: this.config.get<string>('JWT_EXPIRES_IN', '15m') };
+  }
   async login(email: string, password: string, ipAddress?: string, userAgent?: string) {
     await this.cleanupOldLoginAttempts();
     const normalizedEmail = email.toLowerCase().trim();
@@ -131,6 +168,7 @@ export class AuthService {
 
     return {
       accessToken,
+      refreshToken,
       tokenType: 'Bearer',
       expiresIn: this.config.get<string>('JWT_EXPIRES_IN', '15m'),
       user: { id: user.id, email: user.email, roles },
@@ -140,6 +178,7 @@ export class AuthService {
   async logout(userId: string, ipAddress?: string, userAgent?: string) {
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } }),
+      this.prisma.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
       this.prisma.auditLog.create({
         data: {
           actorUserId: userId,
