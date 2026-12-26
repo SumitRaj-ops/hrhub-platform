@@ -15,6 +15,8 @@ export class TrainingController {
   constructor(private readonly training: TrainingService) {}
   @Get() @Permissions('training.read')
   list(@CurrentUser() user: AuthenticatedUser) { return this.training.list(user); }
+  @Get('reports') @Roles('Super Admin','HR Admin','HR Executive') @Permissions('training.read')
+  reports(@CurrentUser() user:AuthenticatedUser) { return this.training.reports(user); }
   @Post('courses') @Roles('Super Admin','HR Admin','HR Executive') @Permissions('training.create')
   create(@Body() dto: CreateCourseDto, @CurrentUser() user: AuthenticatedUser) { return this.training.create(dto,user); }
   @Patch('courses/:id/publish') @Roles('Super Admin','HR Admin','HR Executive') @Permissions('training.create')
