@@ -57,16 +57,16 @@ export class AuthController {
     return { accessToken: result.accessToken, tokenType: 'Bearer', expiresIn: result.expiresIn };
   }
 
-  @UseGuards(JwtAuthGuard)
   @Post('logout')
   async logout(
-    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
+    const token = readRefreshCookie(request);
     response.clearCookie(REFRESH_COOKIE, cookieOptions());
-    return this.auth.logout(user.userId, ip, userAgent);
+    return this.auth.logoutWithRefreshToken(token, ip, userAgent);
   }
 
   @UseGuards(JwtAuthGuard)
