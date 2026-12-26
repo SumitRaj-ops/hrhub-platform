@@ -99,9 +99,13 @@ export class AttendanceService {
 
   async checkOut(dto: CheckOutDto, actor: AuthenticatedUser, ip?: string, userAgent?: string) {
     const employee = await this.employeeFor(actor.userId);
-    const date = this.istDate();
-    const record = await this.prisma.attendance.findUnique({
-      where: { employeeId_workDate: { employeeId: employee.id, workDate: new Date(`${date}T00:00:00.000Z`) } },
+    const now = new Date();
+    // A night shift may finish after midnight. Find the employee's most recent
+    // still-open attendance record instead of looking only at today's workDate.
+    const cutoff = new Date(now.getTime() - 20 * 60 * 60 * 1000);
+    const record = await this.prisma.attendance.findFirst({
+      where: { employeeId: employee.id, checkOutAt: null, checkInAt: { gte: cutoff } },
+      orderBy: { checkInAt: 'desc' },
     });
     if (!record) throw new NotFoundException('No check-in found for today');
     if (record.checkOutAt) throw new ConflictException('You have already checked out');
@@ -131,10 +135,11 @@ export class AttendanceService {
 
   async startBreak(actor: AuthenticatedUser) {
     const employee = await this.employeeFor(actor.userId);
-    const date = this.istDate();
-    const record = await this.prisma.attendance.findUnique({
-      where: { employeeId_workDate: { employeeId: employee.id, workDate: new Date(`${date}T00:00:00.000Z`) } },
+    const cutoff = new Date(Date.now() - 20 * 60 * 60 * 1000);
+    const record = await this.prisma.attendance.findFirst({
+      where: { employeeId: employee.id, checkOutAt: null, checkInAt: { gte: cutoff } },
       include: { breaks: { where: { endedAt: null } } },
+      orderBy: { checkInAt: 'desc' },
     });
     if (!record || record.checkOutAt) throw new ConflictException('You must be checked in and not checked out');
     if (record.breaks.length) throw new ConflictException('A break is already running');
@@ -143,10 +148,11 @@ export class AttendanceService {
 
   async endBreak(actor: AuthenticatedUser) {
     const employee = await this.employeeFor(actor.userId);
-    const date = this.istDate();
-    const record = await this.prisma.attendance.findUnique({
-      where: { employeeId_workDate: { employeeId: employee.id, workDate: new Date(`${date}T00:00:00.000Z`) } },
+    const cutoff = new Date(Date.now() - 20 * 60 * 60 * 1000);
+    const record = await this.prisma.attendance.findFirst({
+      where: { employeeId: employee.id, checkOutAt: null, checkInAt: { gte: cutoff } },
       include: { breaks: { where: { endedAt: null }, orderBy: { startedAt: 'desc' }, take: 1 } },
+      orderBy: { checkInAt: 'desc' },
     });
     const activeBreak = record?.breaks[0];
     if (!activeBreak) throw new NotFoundException('No active break found');
@@ -155,10 +161,11 @@ export class AttendanceService {
 
   async myAttendance(actor: AuthenticatedUser) {
     const employee = await this.employeeFor(actor.userId);
-    const date = this.istDate();
-    return this.prisma.attendance.findUnique({
-      where: { employeeId_workDate: { employeeId: employee.id, workDate: new Date(`${date}T00:00:00.000Z`) } },
+    const cutoff = new Date(Date.now() - 20 * 60 * 60 * 1000);
+    return this.prisma.attendance.findFirst({
+      where: { employeeId: employee.id, checkInAt: { gte: cutoff } },
       include: { shift: true, breaks: { orderBy: { startedAt: 'asc' } } },
+      orderBy: { checkInAt: 'desc' },
     });
   }
 
