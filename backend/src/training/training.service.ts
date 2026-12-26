@@ -23,6 +23,54 @@ export class TrainingService {
     });
     return courses.map(c=>({...c,assessments:c.assessments.map(a=>({...a,questions:hr?a.questions:(Array.isArray(a.questions)?a.questions.map((q:any)=>({question:q.question,options:q.options})):[])}))}));
   }
+  async reports(user:AuthenticatedUser) {
+    if(!user.roles.some(r=>HR.includes(r))) throw new ForbiddenException('HR access required');
+    const courses=await this.prisma.trainingCourse.findMany({
+      include:{
+        lessons:true,
+        enrollments:{
+          include:{
+            employee:{select:{id:true,employeeCode:true,firstName:true,lastName:true,department:{select:{name:true}}}},
+            lessonCompletions:true,
+            assessmentAttempts:true
+          },
+          orderBy:{enrolledAt:'desc'}
+        }
+      },
+      orderBy:{createdAt:'desc'}
+    });
+    return courses.map(course=>{
+      const totalLessons=course.lessons.length;
+      const enrollments=course.enrollments.map(enrollment=>{
+        const completedLessons=enrollment.lessonCompletions.length;
+        const scores=enrollment.assessmentAttempts.map(attempt=>attempt.score);
+        return {
+          enrollmentId:enrollment.id,
+          employee:enrollment.employee,
+          enrolledAt:enrollment.enrolledAt,
+          completedAt:enrollment.completedAt,
+          certificateCode:enrollment.certificateCode,
+          progressPercent:totalLessons?Math.min(100,Math.round(completedLessons/totalLessons*100)):0,
+          completedLessons,
+          totalLessons,
+          assessmentAttempts:enrollment.assessmentAttempts.length,
+          latestAssessmentScore:scores.length?scores[0]:null,
+          passedAssessments:enrollment.assessmentAttempts.filter(attempt=>attempt.passed).length
+        };
+      });
+      const completed=enrollments.filter(enrollment=>!!enrollment.completedAt).length;
+      const scores=course.enrollments.flatMap(enrollment=>enrollment.assessmentAttempts.map(attempt=>attempt.score));
+      return {
+        courseId:course.id,title:course.title,category:course.category,level:course.level,
+        isPublished:course.isPublished,totalLessons,enrolledCount:enrollments.length,
+        completedCount:completed,inProgressCount:enrollments.length-completed,
+        completionRate:enrollments.length?Math.round(completed/enrollments.length*100):0,
+        averageAssessmentScore:scores.length?Math.round(scores.reduce((sum,score)=>sum+score,0)/scores.length):null,
+        certificatesIssued:enrollments.filter(enrollment=>!!enrollment.certificateCode).length,
+        enrollments
+      };
+    });
+  }
   async create(dto:CreateCourseDto,user:AuthenticatedUser) {
     if(!dto.lessons?.length) throw new BadRequestException('Add at least one lesson');
     if(dto.questions?.some(q=>q.options.length<2||q.correctIndex>=q.options.length)) throw new BadRequestException('Each assessment question needs at least two options and a valid answer');
