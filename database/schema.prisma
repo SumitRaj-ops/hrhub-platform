@@ -70,6 +70,7 @@ model User {
   candidateActivities CandidateActivity[]
   tasksCreated Task[] @relation("TaskCreator")
   taskActivities TaskActivity[]
+  performanceReviewsCreated PerformanceReview[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -174,6 +175,8 @@ model Employee {
   payslips Payslip[]
   documents EmployeeDocument[]
   assignedTasks Task[]
+  performanceReviews PerformanceReview[] @relation("ReviewEmployee")
+  performanceReviewsGiven PerformanceReview[] @relation("ReviewReviewer")
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -454,4 +457,46 @@ model TaskActivity {
 
   @@index([taskId, createdAt])
   @@index([actorId, createdAt])
+}
+
+
+model PerformanceReview {
+  id             String   @id @default(uuid()) @db.Uuid
+  employeeId     String   @db.Uuid
+  reviewerId     String   @db.Uuid
+  createdById    String   @db.Uuid
+  cycleName      String
+  periodStart    DateTime @db.Date
+  periodEnd      DateTime @db.Date
+  rating         Decimal? @db.Decimal(3, 2)
+  strengths      String?
+  improvements   String?
+  feedback       String?
+  status         String   @default("DRAFT")
+  employee       Employee @relation("ReviewEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  reviewer       Employee @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  createdBy      User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  goals          PerformanceGoal[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([employeeId, status, periodEnd])
+  @@index([reviewerId, status])
+  @@index([createdById, createdAt])
+}
+
+model PerformanceGoal {
+  id          String   @id @default(uuid()) @db.Uuid
+  reviewId    String   @db.Uuid
+  title       String
+  description String?
+  target      String?
+  result      String?
+  rating      Decimal? @db.Decimal(3, 2)
+  status      String   @default("NOT_STARTED")
+  review      PerformanceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([reviewId, status])
 }
