@@ -34,7 +34,7 @@ export class ExpensesController {
   @Permissions('expense.read')
   async downloadReceipt(@Param('id',ParseUUIDPipe) id:string,@CurrentUser() user:AuthenticatedUser){
     const result=await this.expenses.downloadReceipt(id,user);
-    return new StreamableFile(result.body as unknown as Readable,{type:result.mimeType,disposition:'attachment; filename="expense-receipt"'});
+    return new StreamableFile(result.body as unknown as Readable,{type:result.mimeType,disposition:`attachment; filename="${result.fileName.replace(/["\\\\\r\n]/g,'_')}"`});
   }
   @Patch(':id/decision')
   @Roles('Super Admin','HR Admin','HR Executive','Department Manager','Field Supervisor')
