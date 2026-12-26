@@ -56,7 +56,7 @@ CREATE TABLE "Reimbursement" (
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "Reimbursement_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "Reimbursement_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT "Reimbursement_payrollRunId_fkey" FOREIGN KEY ("payrollRunId") REFERENCES "PayrollRun"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT "Reimbursement_payrollRunId_fkey" FOREIGN KEY ("payrollRunId") REFERENCES "PayrollRun"("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 CREATE INDEX "Reimbursement_employeeId_status_expenseDate_idx" ON "Reimbursement"("employeeId","status","expenseDate");
 CREATE INDEX "Reimbursement_status_createdAt_idx" ON "Reimbursement"("status","createdAt");
