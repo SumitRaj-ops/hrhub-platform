@@ -45,6 +45,12 @@ export class AttendanceService {
     }
     const now = new Date();
     const date = this.istDate(now);
+    const activeShift = await this.prisma.attendance.findFirst({
+      where: { employeeId: employee.id, checkOutAt: null, checkInAt: { gte: new Date(now.getTime() - 20 * 60 * 60 * 1000) } },
+      select: { id: true, workDate: true },
+      orderBy: { checkInAt: 'desc' },
+    });
+    if (activeShift) throw new ConflictException('You already have an active attendance shift. Check out before starting another shift.');
     let status: 'PRESENT' | 'LATE' = 'PRESENT';
     const assignedShiftId = employee.shiftId ?? undefined;
     if (assignedShiftId) {
