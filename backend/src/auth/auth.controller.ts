@@ -14,6 +14,12 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('logout')
+  logout(@CurrentUser() user: AuthenticatedUser, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
+    return this.auth.logout(user.userId, ip, userAgent);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser) {
     return user;
