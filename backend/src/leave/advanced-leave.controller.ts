@@ -16,6 +16,8 @@ export class AdvancedLeaveController {
  constructor(private readonly advanced:AdvancedLeaveService){}
  @Get('policies') @Roles(...HR) @Permissions('leave.policy.manage')
  policies(){return this.advanced.policies();}
+ @Get('policies/history') @Roles(...HR) @Permissions('leave.policy.manage')
+ policyHistory(){return this.advanced.policyHistory();}
  @Post('policies') @Roles(...HR) @Permissions('leave.policy.manage')
  upsertPolicy(@Body() dto:UpsertLeavePolicyDto,@CurrentUser() user:AuthenticatedUser){return this.advanced.upsertPolicy(dto,user);}
  @Get('calendar-settings') @Roles(...HR) @Permissions('leave.policy.manage')
