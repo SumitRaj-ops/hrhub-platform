@@ -100,28 +100,35 @@ export class PayrollService {
   }
 
   async approveRun(id: string, actor: AuthenticatedUser) {
-    const run = await this.prisma.payrollRun.findUnique({ where: { id } });
-    if (!run) throw new NotFoundException('Payroll run not found');
-    if (run.status !== PayrollStatus.PROCESSED) throw new ConflictException('Only processed payroll can be approved');
-    const updated = await this.prisma.payrollRun.update({
-      where: { id }, data: { status: PayrollStatus.APPROVED, approvedAt: new Date() },
+    return this.prisma.$transaction(async (tx) => {
+      const run = await tx.payrollRun.findUnique({ where: { id } });
+      if (!run) throw new NotFoundException('Payroll run not found');
+      if (run.status !== PayrollStatus.PROCESSED) throw new ConflictException('Only processed payroll can be approved');
+      const changed = await tx.payrollRun.updateMany({
+        where: { id, status: PayrollStatus.PROCESSED },
+        data: { status: PayrollStatus.APPROVED, approvedAt: new Date() },
+      });
+      if (changed.count !== 1) throw new ConflictException('Payroll status changed; refresh and try again');
+      await tx.auditLog.create({ data: { actorUserId: actor.userId, action: 'PAYROLL_APPROVED', entityType: 'PayrollRun', entityId: id } });
+      return tx.payrollRun.findUniqueOrThrow({ where: { id } });
     });
-    await this.prisma.auditLog.create({ data: { actorUserId: actor.userId, action: 'PAYROLL_APPROVED', entityType: 'PayrollRun', entityId: id } });
-    return updated;
   }
 
   async markPaid(id: string, actor: AuthenticatedUser) {
-    const run = await this.prisma.payrollRun.findUnique({
-      where: { id },
-      include: { payslips: { include: { employee: { select: { userId: true } } } } },
-    });
-    if (!run) throw new NotFoundException('Payroll run not found');
-    if (run.status !== PayrollStatus.APPROVED) throw new ConflictException('Only approved payroll can be marked paid');
-
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.payrollRun.update({
-        where: { id }, data: { status: PayrollStatus.PAID, paidAt: new Date() },
+      const run = await tx.payrollRun.findUnique({
+        where: { id },
+        include: { payslips: { include: { employee: { select: { userId: true } } } } },
       });
+      if (!run) throw new NotFoundException('Payroll run not found');
+      if (run.status !== PayrollStatus.APPROVED) throw new ConflictException('Only approved payroll can be marked paid');
+
+      const changed = await tx.payrollRun.updateMany({
+        where: { id, status: PayrollStatus.APPROVED },
+        data: { status: PayrollStatus.PAID, paidAt: new Date() },
+      });
+      if (changed.count !== 1) throw new ConflictException('Payroll status changed; refresh and try again');
+
       await tx.auditLog.create({
         data: { actorUserId: actor.userId, action: 'PAYROLL_MARKED_PAID', entityType: 'PayrollRun', entityId: id },
       });
@@ -135,7 +142,7 @@ export class PayrollService {
           link: '/payroll',
         }));
       if (notifications.length) await tx.notification.createMany({ data: notifications });
-      return updated;
+      return tx.payrollRun.findUniqueOrThrow({ where: { id } });
     });
   }
 
