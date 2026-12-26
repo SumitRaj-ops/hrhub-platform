@@ -25,6 +25,10 @@ export class EmployeesService {
   async create(dto: CreateEmployeeDto, actor: AuthenticatedUser, ip?: string, userAgent?: string) {
     try {
       return await this.prisma.$transaction(async (tx) => {
+        if (dto.shiftId) {
+          const shift = await tx.shift.findFirst({ where: { id: dto.shiftId, isActive: true }, select: { id: true } });
+          if (!shift) throw new ConflictException('Selected shift is not active or does not exist');
+        }
         const employee = await tx.employee.create({
           data: {
             ...dto,
@@ -90,6 +94,10 @@ export class EmployeesService {
       return await this.prisma.$transaction(async (tx) => {
         const existing = await tx.employee.findUnique({ where: { id }, select: { id: true } });
         if (!existing) throw new NotFoundException('Employee not found');
+        if (dto.shiftId) {
+          const shift = await tx.shift.findFirst({ where: { id: dto.shiftId, isActive: true }, select: { id: true } });
+          if (!shift) throw new ConflictException('Selected shift is not active or does not exist');
+        }
         const employee = await tx.employee.update({
           where: { id },
           data: {
