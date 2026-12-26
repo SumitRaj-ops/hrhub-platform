@@ -17,7 +17,6 @@ async function refreshAccessToken(): Promise<string | null> {
         if (nextToken) {
           activeAccessToken = nextToken;
           if (typeof window !== 'undefined') {
-            window.sessionStorage.setItem('hrhub_access_token', nextToken);
             window.dispatchEvent(new CustomEvent('hrhub:token', { detail: nextToken }));
           }
         }
