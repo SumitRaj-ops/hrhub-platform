@@ -19,34 +19,41 @@ export class ExpensesService {
     });
   }
   async create(dto:CreateExpenseDto,actor:AuthenticatedUser) {
-    const employee=await this.prisma.employee.findUnique({where:{userId:actor.userId},select:{id:true,employmentStatus:true}});
+    const employee=await this.prisma.employee.findUnique({where:{userId:actor.userId},select:{id:true,managerId:true,employmentStatus:true}});
     if(!employee||employee.employmentStatus==='EXITED') throw new ForbiddenException('Active employee profile is required to submit an expense');
     const amount=new Prisma.Decimal(dto.amount);
     if(!amount.isFinite()||amount.lte(0)) throw new BadRequestException('Amount must be greater than zero');
-    const expense=await this.prisma.$transaction(async tx=>{
+    return this.prisma.$transaction(async tx=>{
       const row=await tx.expense.create({data:{employeeId:employee.id,submittedById:actor.userId,category:dto.category,description:dto.description.trim(),amount,expenseDate:new Date(dto.expenseDate.slice(0,10)+'T00:00:00.000Z')}});
       await tx.auditLog.create({data:{actorUserId:actor.userId,action:'EXPENSE_SUBMITTED',entityType:'Expense',entityId:row.id,metadata:{amount:dto.amount,category:dto.category}}});
+      if(employee.managerId){
+        const manager=await tx.employee.findUnique({where:{id:employee.managerId},select:{userId:true}});
+        if(manager?.userId&&manager.userId!==actor.userId){
+          await tx.notification.create({data:{userId:manager.userId,title:'New expense submitted',message:`A team member submitted a ${dto.category} expense for review.`,type:'EXPENSE',link:'/expenses'}});
+        }
+      }
       return row;
     });
-    return expense;
   }
   async decide(id:string,dto:DecideExpenseDto,actor:AuthenticatedUser) {
     return this.prisma.$transaction(async tx=>{
-      const row=await tx.expense.findUnique({where:{id}});
+      const row=await tx.expense.findUnique({where:{id},include:{submittedBy:{select:{id:true}}}});
       if(!row) throw new NotFoundException('Expense not found');
       if(row.status!=='PENDING') throw new ConflictException('Only pending expenses can be approved or rejected');
       const updated=await tx.expense.update({where:{id},data:{status:dto.status,decisionNote:dto.decisionNote?.trim()||null,reviewedById:actor.userId,reviewedAt:new Date()}});
       await tx.auditLog.create({data:{actorUserId:actor.userId,action:'EXPENSE_'+dto.status,entityType:'Expense',entityId:id}});
+      await tx.notification.create({data:{userId:row.submittedById,title:dto.status==='APPROVED'?'Expense approved':'Expense rejected',message:dto.decisionNote?.trim()||`Your ${row.category} expense request was ${dto.status.toLowerCase()}.`,type:'EXPENSE',link:'/expenses'}});
       return updated;
     });
   }
   async markPaid(id:string,actor:AuthenticatedUser) {
     return this.prisma.$transaction(async tx=>{
-      const row=await tx.expense.findUnique({where:{id}});
+      const row=await tx.expense.findUnique({where:{id},select:{id:true,status:true,submittedById:true,category:true}});
       if(!row) throw new NotFoundException('Expense not found');
       if(row.status!=='APPROVED') throw new ConflictException('Only approved expenses can be marked paid');
       const updated=await tx.expense.update({where:{id},data:{status:'PAID',paidAt:new Date()}});
       await tx.auditLog.create({data:{actorUserId:actor.userId,action:'EXPENSE_MARKED_PAID',entityType:'Expense',entityId:id}});
+      await tx.notification.create({data:{userId:row.submittedById,title:'Expense reimbursed',message:`Your ${row.category} expense has been marked as paid.`,type:'EXPENSE',link:'/expenses'}});
       return updated;
     });
   }
