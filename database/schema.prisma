@@ -336,6 +336,7 @@ model Payslip {
   lateDays        Int         @default(0)
   halfDays        Int         @default(0)
   absentDays      Int         @default(0)
+  approvedLeaveDays Float      @default(0)
   payrollRun      PayrollRun  @relation(fields: [payrollRunId], references: [id], onDelete: Restrict)
   employee        Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   createdAt       DateTime    @default(now())
