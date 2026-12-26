@@ -22,10 +22,12 @@ export class AssetsService {
       const asset=await tx.asset.findUnique({where:{id}});if(!asset)throw new NotFoundException('Asset not found');
       if(asset.status==='RETIRED'||asset.status==='MAINTENANCE')throw new ConflictException('This asset cannot be assigned in its current status');
       let employeeId:string|null=null;
-      if(dto.employeeId){const employee=await tx.employee.findUnique({where:{id:dto.employeeId},select:{id:true,employmentStatus:true}});if(!employee||employee.employmentStatus==='EXITED')throw new BadRequestException('Active employee not found');employeeId=employee.id;}
+      if(dto.employeeId){const employee=await tx.employee.findUnique({where:{id:dto.employeeId},select:{id:true,userId:true,firstName:true,lastName:true,employmentStatus:true}});if(!employee||employee.employmentStatus==='EXITED')throw new BadRequestException('Active employee not found');employeeId=employee.id;}
       const status=employeeId?'ASSIGNED':'AVAILABLE';
       const updated=await tx.asset.update({where:{id},data:{assignedToId:employeeId,status}});
-      await tx.auditLog.create({data:{actorUserId:actor.userId,action:employeeId?'ASSET_ASSIGNED':'ASSET_UNASSIGNED',entityType:'Asset',entityId:id,metadata:{employeeId,note:dto.note?.trim()}}});return updated;
+      await tx.auditLog.create({data:{actorUserId:actor.userId,action:employeeId?'ASSET_ASSIGNED':'ASSET_UNASSIGNED',entityType:'Asset',entityId:id,metadata:{employeeId,note:dto.note?.trim()}}});
+      if(employeeId&&dto.employeeId){const assigned=await tx.employee.findUnique({where:{id:employeeId},select:{userId:true}});if(assigned?.userId&&assigned.userId!==actor.userId){await tx.notification.create({data:{userId:assigned.userId,title:'Asset assigned to you',message:`${asset.name} (${asset.assetCode}) has been assigned to you.`,type:'ASSET',link:'/assets'}});}}
+      return updated;
     });
   }
   async updateStatus(id:string,dto:UpdateAssetStatusDto,actor:AuthenticatedUser){
