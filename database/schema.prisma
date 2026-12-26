@@ -214,6 +214,7 @@ model Employee {
   leaveRequests LeaveRequest[] @relation("LeaveApplicant")
   leaveBalances LeaveBalance[]
   leaveDecisions LeaveRequest[] @relation("LeaveApprover")
+  leaveApprovalSteps LeaveApprovalStep[]
   salaryStructures SalaryStructure[]
   payslips Payslip[]
   loans EmployeeLoan[]
