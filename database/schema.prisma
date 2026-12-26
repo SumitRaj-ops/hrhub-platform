@@ -355,6 +355,7 @@ model PayrollRun {
   paidAt           DateTime?
   payslips         Payslip[]
   reimbursements   Reimbursement[]
+  loanRepayments   LoanRepayment[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -927,8 +928,23 @@ model EmployeeLoan {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  repayments    LoanRepayment[]
   @@index([employeeId, status])
   @@index([status, startYear, startMonth])
+}
+
+model LoanRepayment {
+  id             String      @id @default(uuid()) @db.Uuid
+  loanId         String      @db.Uuid
+  payrollRunId   String      @db.Uuid
+  amount         Decimal     @db.Decimal(12, 2)
+  status         String      @default("SCHEDULED")
+  paidAt         DateTime?
+  loan           EmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  payrollRun     PayrollRun  @relation(fields: [payrollRunId], references: [id], onDelete: Restrict)
+  createdAt      DateTime    @default(now())
+  @@unique([loanId, payrollRunId])
+  @@index([payrollRunId, status])
 }
 
 model Reimbursement {
