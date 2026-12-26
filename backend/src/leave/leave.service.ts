@@ -45,9 +45,21 @@ export class LeaveService {
     const previousPolicy = await this.prisma.leavePolicy.findUnique({ where: { leaveType: leaveType as any } });
     const carry = Math.min(Math.max(0, (previous?.openingBalance ?? 0) + (previous?.carriedForward ?? 0) + (previous?.accrued ?? 0) + (previous?.adjustments ?? 0) - (previous?.used ?? 0)), previousPolicy?.carryForwardLimit ?? 0);
     const employee = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { dateOfJoining: true } });
-    const monthCount = employee?.dateOfJoining && employee.dateOfJoining.getUTCFullYear() === year
-      ? Math.max(0, new Date().getUTCMonth() - employee.dateOfJoining.getUTCMonth() + 1)
-      : new Date().getUTCMonth() + 1;
+    const now = new Date();
+    const currentYear = now.getUTCFullYear();
+    // Accrual is calculated against the requested balance year, not blindly
+    // against the current month. Past years are fully elapsed; future years
+    // must not receive advance accrual.
+    const elapsedMonthsInYear = year < currentYear ? 12 : year > currentYear ? 0 : now.getUTCMonth() + 1;
+    const joiningYear = employee?.dateOfJoining?.getUTCFullYear();
+    const joiningMonth = employee?.dateOfJoining?.getUTCMonth() ?? 0;
+    const monthCount = joiningYear === undefined
+      ? elapsedMonthsInYear
+      : joiningYear > year
+        ? 0
+        : joiningYear < year
+          ? elapsedMonthsInYear
+          : Math.max(0, elapsedMonthsInYear - joiningMonth);
     const accrued = policy.accrualMethod === 'ANNUAL' ? (monthCount >= 12 ? policy.annualEntitlement : 0) : policy.annualEntitlement * monthCount / 12;
     const row = await this.prisma.leaveBalance.upsert({
       where: { employeeId_leaveType_year: { employeeId, leaveType: leaveType as any, year } },
