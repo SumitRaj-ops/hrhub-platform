@@ -109,7 +109,8 @@ export class PayrollService {
       const attendance = attendanceByEmployee.get(employee.id) ?? {
         attendanceDays: 0, presentDays: 0, lateDays: 0, halfDays: 0, absentDays: 0,
       };
-      return { employeeId: employee.id, basic, hra, otherEarnings, gross, pf, esi, otherDeductions, deductions, net, ...attendance };
+      const approvedLeaveDays = leaveByEmployee.get(employee.id) ?? 0;
+      return { employeeId: employee.id, basic, hra, otherEarnings, gross, pf, esi, otherDeductions, deductions, net, approvedLeaveDays, ...attendance };
     });
     const round = (value: number) => new Prisma.Decimal(value.toFixed(2));
     try {
