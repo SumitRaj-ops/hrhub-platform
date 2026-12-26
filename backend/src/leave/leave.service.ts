@@ -32,7 +32,9 @@ export class LeaveService {
     }
     const today = this.dateOnly(new Date().toISOString());
     if (startDate < today) throw new BadRequestException('Leave cannot start in the past');
-    const totalDays = Math.floor((endDate.getTime() - startDate.getTime()) / 86400000) + 1;
+    const isHalfDay = dto.isHalfDay === true;
+    if (isHalfDay && startDate.getTime() !== endDate.getTime()) throw new BadRequestException('Half-day leave must be for a single date');
+    const totalDays = isHalfDay ? 0.5 : Math.floor((endDate.getTime() - startDate.getTime()) / 86400000) + 1;
     if (totalDays > 90) throw new BadRequestException('A single leave request cannot exceed 90 calendar days');
 
     const overlapping = await this.prisma.leaveRequest.findFirst({
@@ -48,10 +50,10 @@ export class LeaveService {
 
     return this.prisma.$transaction(async (tx) => {
       const request = await tx.leaveRequest.create({
-        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, reason: dto.reason },
+        data: { employeeId: employee.id, leaveType: dto.leaveType, startDate, endDate, totalDays, isHalfDay, reason: dto.reason },
       });
       await tx.auditLog.create({
-        data: { actorUserId: actor.userId, action: 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays } },
+        data: { actorUserId: actor.userId, action: 'LEAVE_APPLIED', entityType: 'LeaveRequest', entityId: request.id, metadata: { leaveType: dto.leaveType, totalDays, isHalfDay } },
       });
       if (employee.managerId) {
         const manager = await tx.employee.findUnique({ where: { id: employee.managerId }, select: { userId: true } });
