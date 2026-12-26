@@ -16,7 +16,9 @@ export function AuthProvider({children}:{children:ReactNode}){
   let active=true;
   const applyToken=(next:string|null)=>{setActiveAccessToken(next);setToken(next);};
   const onToken=(event:Event)=>{const next=(event as CustomEvent<string>).detail;if(typeof next==="string")applyToken(next);};
+  const onExpired=()=>{applyToken(null);setUser(null);};
   window.addEventListener("hrhub:token",onToken);
+  window.addEventListener("hrhub:expired",onExpired);
   async function restore(){
    try{
     const renewed=await fetch(API_BASE_URL+"/auth/refresh",{method:"POST",credentials:"include",cache:"no-store"});
@@ -32,7 +34,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    }finally{if(active)setReady(true);}
   }
   void restore();
-  return()=>{active=false;window.removeEventListener("hrhub:token",onToken);};
+  return()=>{active=false;window.removeEventListener("hrhub:token",onToken);window.removeEventListener("hrhub:expired",onExpired);};
  },[]);
 
  async function login(email:string,password:string){
